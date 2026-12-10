@@ -52,9 +52,9 @@ class ProcessingEnumGroup(Enum):
         ProcessingEnum.TIFF,
     )
     WORD = (ProcessingEnum.DOC, ProcessingEnum.DOCX)
-    EXCEL = (ProcessingEnum.XLS, ProcessingEnum.XLSX)
+    EXCEL = (ProcessingEnum.CSV, ProcessingEnum.XLS, ProcessingEnum.XLSX)
     EMAIL = (ProcessingEnum.EML, ProcessingEnum.MSG)
-    STRUCTURED_DATA = (ProcessingEnum.CSV, ProcessingEnum.JSON, ProcessingEnum.XML)
+    STRUCTURED_DATA = ( ProcessingEnum.JSON, ProcessingEnum.XML)
     POWERPOINT = (ProcessingEnum.PPTX,)
     HTML = (ProcessingEnum.HTML, ProcessingEnum.HTM)
     TEXT = (ProcessingEnum.TXT, ProcessingEnum.MD)

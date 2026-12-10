@@ -1,6 +1,20 @@
 {
     "python.terminal.useEnvFile": true,
     "python.defaultInterpreterPath": "${env:HOME}/miniconda3/envs/Agent/bin/python",
+    "terminal.integrated.profiles.windows": {
+        "Ubuntu (Conda Agent)": {
+            "path": "${env:WINDIR}\\System32\\wsl.exe",
+            "args": [
+                "--distribution",
+                "Ubuntu",
+                "--exec",
+                "/bin/bash",
+                "-c",
+                "exec /bin/bash --rcfile <(printf '%s\\n' 'source ~/.bashrc' 'conda activate Agent') -i"
+            ]
+        }
+    },
+    "terminal.integrated.defaultProfile.windows": "Ubuntu (Conda Agent)",
     "terminal.integrated.profiles.linux": {
         "Bash (Conda Agent)": {
             "path": "/bin/bash",
