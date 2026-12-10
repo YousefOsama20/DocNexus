@@ -4,7 +4,7 @@ import os
 from langchain_community.document_loaders import TextLoader
 from langchain_community.document_loaders import PyMuPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from models import ProcessingEnum
+from models import ProcessingEnum, ProcessingEnumGroup
 
 class ProcessController(BaseController):
 
@@ -19,11 +19,14 @@ class ProcessController(BaseController):
 
     def get_file_loader(self, file_id: str):
 
-        file_ext = self.get_file_extension(file_id=file_id)
-        file_path = os.path.join(
-            self.project_path,
-            file_id
-        )
+        extension = self.get_file_extension(file_id=file_id)
+        file_ext = extension.lower()
+        folder = ProcessingEnumGroup.folder_for_extension(file_ext)
+        file_path = os.path.join(self.project_path, folder, file_id)
+        if not os.path.isfile(file_path):
+            file_path = os.path.join(self.project_path, extension, file_id)
+        if not os.path.isfile(file_path):
+            file_path = os.path.join(self.project_path, file_id)
 
         if file_ext == ProcessingEnum.TXT.value:
             return TextLoader(file_path, encoding="utf-8")

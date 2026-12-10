@@ -1,7 +1,7 @@
 from .BaseController import BaseController
 from .ProjectController import ProjectController
 from fastapi import UploadFile
-from models import ResponseSignal
+from models import ProcessingEnumGroup, ResponseSignal
 import re
 import os
 
@@ -30,19 +30,20 @@ class DataController(BaseController):
             orig_file_name=orig_file_name
         )
 
-        new_file_path = os.path.join(
-            project_path,
-            random_key + "_" + cleaned_file_name
-        )
+        file_id = random_key + "_" + cleaned_file_name
+        extension = os.path.splitext(file_id)[-1]
+        folder = ProcessingEnumGroup.folder_for_extension(extension)
+        extension_path = os.path.join(project_path, folder)
+        os.makedirs(extension_path, exist_ok=True)
+
+        new_file_path = os.path.join(extension_path, file_id)
 
         while os.path.exists(new_file_path):
             random_key = self.generate_random_string()
-            new_file_path = os.path.join(
-                project_path,
-                random_key + "_" + cleaned_file_name
-            )
+            file_id = random_key + "_" + cleaned_file_name
+            new_file_path = os.path.join(extension_path, file_id)
 
-        return new_file_path, random_key + "_" + cleaned_file_name
+        return new_file_path, file_id
 
     def get_clean_file_name(self, orig_file_name: str):
 

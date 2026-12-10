@@ -40,3 +40,29 @@ class ProcessingEnum(str, Enum):
     # Plain Text Documents
     TXT = ".txt"
     MD = ".md"
+
+
+class ProcessingEnumGroup(Enum):
+    PDF = (ProcessingEnum.PDF,)
+    IMAGE = (
+        ProcessingEnum.PNG,
+        ProcessingEnum.JPG,
+        ProcessingEnum.JPEG,
+        ProcessingEnum.TIF,
+        ProcessingEnum.TIFF,
+    )
+    WORD = (ProcessingEnum.DOC, ProcessingEnum.DOCX)
+    EXCEL = (ProcessingEnum.XLS, ProcessingEnum.XLSX)
+    EMAIL = (ProcessingEnum.EML, ProcessingEnum.MSG)
+    STRUCTURED_DATA = (ProcessingEnum.CSV, ProcessingEnum.JSON, ProcessingEnum.XML)
+    POWERPOINT = (ProcessingEnum.PPTX,)
+    HTML = (ProcessingEnum.HTML, ProcessingEnum.HTM)
+    TEXT = (ProcessingEnum.TXT, ProcessingEnum.MD)
+
+    @classmethod
+    def folder_for_extension(cls, extension: str) -> str:
+        extension = extension.lower()
+        for group in cls:
+            if extension in group.value:
+                return group.name.lower()
+        return extension

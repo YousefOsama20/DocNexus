@@ -1,3 +1,14 @@
 {
-    "python.terminal.useEnvFile": true
+    "python.terminal.useEnvFile": true,
+    "python.defaultInterpreterPath": "${env:HOME}/miniconda3/envs/Agent/bin/python",
+    "terminal.integrated.profiles.linux": {
+        "Bash (Conda Agent)": {
+            "path": "/bin/bash",
+            "args": [
+                "-c",
+                "exec /bin/bash --rcfile <(printf '%s\\n' 'source ~/.bashrc' 'conda activate Agent') -i"
+            ]
+        }
+    },
+    "terminal.integrated.defaultProfile.linux": "Bash (Conda Agent)"
 }
