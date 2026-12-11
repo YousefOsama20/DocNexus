@@ -1,5 +1,11 @@
+import logging
+
 import pymupdf
 from langchain_core.documents import Document
+
+
+logger = logging.getLogger(f"docnexus.{__name__}")
+
 
 def load_pdf(file_path: str) -> list[Document]:
 
@@ -8,7 +14,7 @@ def load_pdf(file_path: str) -> list[Document]:
     with pymupdf.open(file_path) as pdf:
         for page_number, page in enumerate(pdf, start=1):
 
-            print(f"Processing page {page_number}")
+            logger.debug("Reading PDF page=%d pages=%d", page_number, len(pdf))
 
             text = page.get_text("text", sort=True)
 
@@ -41,4 +47,4 @@ def load_pdf(file_path: str) -> list[Document]:
                 )
             )
 
-    return documents        
+    return documents

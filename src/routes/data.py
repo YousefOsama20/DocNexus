@@ -1,14 +1,15 @@
-from fastapi import FastAPI, APIRouter, Depends, UploadFile, status
+import logging
+
+import aiofiles
+from fastapi import APIRouter, Depends, UploadFile, status
 from fastapi.responses import JSONResponse
-import os
+
 from helpers.config import get_settings, Settings
 from controllers import DataController, ProjectController, ProcessController
-import aiofiles
 from models import ResponseSignal
-import logging
 from .schemes.data import ProcessRequest
 
-logger = logging.getLogger('uvicorn.error')
+logger = logging.getLogger(f"docnexus.{__name__}")
 
 data_router = APIRouter(
     prefix="/api/v1/data",
@@ -26,6 +27,10 @@ async def upload_data(project_id: str, file: UploadFile,
     is_valid, result_signal = data_controller.validate_uploaded_file(file=file)
 
     if not is_valid:
+        logger.warning(
+            "Upload rejected project_id=%r content_type=%r size_bytes=%s reason=%s",
+            project_id, file.content_type, file.size, result_signal,
+        )
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
             content={
@@ -43,9 +48,8 @@ async def upload_data(project_id: str, file: UploadFile,
         async with aiofiles.open(file_path, "wb") as f:
             while chunk := await file.read(app_settings.FILE_DEFAULT_CHUNK_SIZE):
                 await f.write(chunk)
-    except Exception as e:
-
-        logger.error(f"Error while uploading file: {e}")
+    except Exception:
+        logger.exception("Upload failed project_id=%r file_id=%r", project_id, file_id)
 
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -54,12 +58,16 @@ async def upload_data(project_id: str, file: UploadFile,
             }
         )
 
+    logger.info(
+        "Upload completed project_id=%r file_id=%r size_bytes=%s",
+        project_id, file_id, file.size,
+    )
     return JSONResponse(
-            content={
-                "signal": ResponseSignal.FILE_UPLOAD_SUCCESS.value,
-                "file_id": file_id
-            }
-        )
+        content={
+            "signal": ResponseSignal.FILE_UPLOAD_SUCCESS.value,
+            "file_id": file_id,
+        }
+    )
 
 @data_router.post("/process/{project_id}")
 async def process_endpoint(project_id: str, process_request: ProcessRequest):
@@ -69,14 +77,10 @@ async def process_endpoint(project_id: str, process_request: ProcessRequest):
     overlap_size = process_request.overlap_size
 
     process_controller = ProcessController(project_id=project_id)
-
-    file_content = process_controller.get_file_content(file_id=file_id)
-
-    file_chunks = process_controller.process_file_content(
-        file_content=file_content,
+    file_chunks = process_controller.process_file(
         file_id=file_id,
         chunk_size=chunk_size,
-        overlap_size=overlap_size
+        overlap_size=overlap_size,
     )
 
     if file_chunks is None or len(file_chunks) == 0:

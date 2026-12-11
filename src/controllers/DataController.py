@@ -1,9 +1,17 @@
+import logging
+import os
+import re
+
+from fastapi import UploadFile
+
+from models import ProcessingEnumGroup, ResponseSignal
+
 from .BaseController import BaseController
 from .ProjectController import ProjectController
-from fastapi import UploadFile
-from models import ProcessingEnumGroup, ResponseSignal
-import re
-import os
+
+
+logger = logging.getLogger(f"docnexus.{__name__}")
+
 
 class DataController(BaseController):
     
@@ -12,7 +20,12 @@ class DataController(BaseController):
         self.size_scale = 1048576 # convert MB to bytes
 
     def validate_uploaded_file(self, file: UploadFile):
-        return self.validate_file(file.content_type, file.size)
+        accepted, signal = self.validate_file(file.content_type, file.size)
+        logger.debug(
+            "Upload validation content_type=%r size_bytes=%s accepted=%s result=%s",
+            file.content_type, file.size, accepted, signal,
+        )
+        return accepted, signal
 
     def validate_file(self, content_type: str | None, size: int | None) -> tuple[bool, str]:
         if content_type not in self.app_settings.FILE_ALLOWED_TYPES:
@@ -45,6 +58,10 @@ class DataController(BaseController):
             file_id = random_key + "_" + cleaned_file_name
             new_file_path = os.path.join(extension_path, file_id)
 
+        logger.debug(
+            "Upload destination assigned project_id=%r file_id=%r folder=%r",
+            project_id, file_id, folder,
+        )
         return new_file_path, file_id
 
     def get_clean_file_name(self, orig_file_name: str):

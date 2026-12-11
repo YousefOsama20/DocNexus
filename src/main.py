@@ -1,7 +1,35 @@
+import logging
+import os
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from routes import base, data
 
-app = FastAPI()
+
+logger = logging.getLogger("docnexus")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+    )
+    log_level = os.getenv("DOCNEXUS_LOG_LEVEL", "INFO").strip().upper()
+    try:
+        logger.setLevel(log_level)
+    except ValueError:
+        logger.setLevel(logging.INFO)
+        logger.warning("Invalid DOCNEXUS_LOG_LEVEL %r. Using INFO.", log_level)
+
+    logger.info("DocNexus started")
+    try:
+        yield
+    finally:
+        logger.info("DocNexus stopped")
+
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(base.base_router)
 app.include_router(data.data_router)
 

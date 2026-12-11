@@ -1,12 +1,20 @@
-from .BaseController import BaseController
-from .DataController import DataController
-from .ProjectController import ProjectController
+import logging
 import os
+
 from langchain_community.document_loaders import PyMuPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+
 from models import ProcessingEnum, ProcessingEnumGroup
 from services.document_processing.ParserFactory import get_parser
 from services.document_processing.parsers.EmailAttachmentProcessor import load_email_with_attachments
+
+from .BaseController import BaseController
+from .DataController import DataController
+from .ProjectController import ProjectController
+
+
+logger = logging.getLogger(f"docnexus.{__name__}")
+
 
 class ProcessController(BaseController):
 
@@ -39,12 +47,43 @@ class ProcessController(BaseController):
         loader = self.get_file_loader(file_id=file_id)
         if loader is None:
             return []
-        if self.get_file_extension(file_id).lower() in {
+        extension = self.get_file_extension(file_id).lower()
+        logger.debug("Loading document file_id=%r extension=%r", file_id, extension)
+        if extension in {
             ProcessingEnum.EML.value,
             ProcessingEnum.MSG.value,
         }:
             return load_email_with_attachments(loader.file_path, DataController().validate_file)
         return loader.load()
+
+    def process_file(self, file_id: str, chunk_size: int = 100, overlap_size: int = 20):
+        logger.info("Processing started project_id=%r file_id=%r", self.project_id, file_id)
+        try:
+            documents = self.get_file_content(file_id=file_id)
+            chunks = self.process_file_content(
+                file_content=documents,
+                file_id=file_id,
+                chunk_size=chunk_size,
+                overlap_size=overlap_size,
+            )
+        except Exception as error:
+            logger.error(
+                "Processing failed project_id=%r file_id=%r error_type=%s",
+                self.project_id, file_id, type(error).__name__,
+            )
+            raise
+
+        if chunks:
+            logger.info(
+                "Processing completed project_id=%r file_id=%r documents=%d chunks=%d",
+                self.project_id, file_id, len(documents), len(chunks),
+            )
+        else:
+            logger.warning(
+                "Processing produced no chunks project_id=%r file_id=%r",
+                self.project_id, file_id,
+            )
+        return chunks
 
     def process_file_content(self, file_content: list, file_id: str,
                             chunk_size: int=100, overlap_size: int=20):
