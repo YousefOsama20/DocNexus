@@ -4,7 +4,7 @@ python-multipart
 python-dotenv
 pydantic-settings
 aiofiles
-langchain
+langchain>=1,<2
 PyMuPDF
 python-docx
 openpyxl
@@ -14,6 +14,14 @@ beautifulsoup4
 lxml
 defusedxml
 python-pptx
-langchain-core
-langchain-community
-langchain-text-splitters
+langchain-core>=1.4.7,<2
+langchain-community>=0.4,<0.5
+langchain-text-splitters>=1.1.2,<2
+opencv-python-headless
+Pillow
+numpy
+pytesseract
+paddlepaddle
+paddleocr>=3.0,<4.0
+regex
+jiwer
