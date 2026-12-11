@@ -1,0 +1,51 @@
+from docx import Document as WordDocument
+from docx.text.paragraph import Paragraph
+from docx.table import Table
+from langchain_core.documents import Document
+
+
+def load_word(file_path: str)-> list[Document]:
+
+    word = WordDocument(file_path)
+    documents = []
+
+    for index, item in enumerate(word.iter_inner_content()):
+
+        if isinstance(item, Paragraph):
+
+            documents.append(
+                Document(
+                    page_content=item.text,
+                    metadata={
+                        "source": file_path,
+                        "format": "docx",
+                        "type": "paragraph",
+                        "index": index,
+                        "style": item.style.name
+                    }
+                )
+            )
+
+        elif isinstance(item, Table):
+
+            rows = [
+                [cell.text for cell in row.cells]
+                for row in item.rows
+            ]
+
+            documents.append(
+                Document(
+                    page_content="\n".join(
+                        " | ".join(row) for row in rows
+                    ),
+                    metadata={
+                        "source": file_path,
+                        "format": "docx",
+                        "type": "table",
+                        "index": index,
+                        "rows": rows
+                    }
+                )
+            )
+
+    return documents

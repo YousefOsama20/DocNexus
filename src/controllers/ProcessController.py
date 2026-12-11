@@ -1,10 +1,12 @@
 from .BaseController import BaseController
+from .DataController import DataController
 from .ProjectController import ProjectController
 import os
-from langchain_community.document_loaders import TextLoader
 from langchain_community.document_loaders import PyMuPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from models import ProcessingEnum, ProcessingEnumGroup
+from services.document_processing.ParserFactory import get_parser
+from services.document_processing.parsers.EmailAttachmentProcessor import load_email_with_attachments
 
 class ProcessController(BaseController):
 
@@ -18,6 +20,8 @@ class ProcessController(BaseController):
         return os.path.splitext(file_id)[-1]
 
     def get_file_loader(self, file_id: str):
+        if not file_id or os.path.basename(file_id) != file_id:
+            return None
 
         extension = self.get_file_extension(file_id=file_id)
         file_ext = extension.lower()
@@ -28,17 +32,18 @@ class ProcessController(BaseController):
         if not os.path.isfile(file_path):
             file_path = os.path.join(self.project_path, file_id)
 
-        if file_ext == ProcessingEnum.TXT.value:
-            return TextLoader(file_path, encoding="utf-8")
-
-        if file_ext == ProcessingEnum.PDF.value:
-            return PyMuPDFLoader(file_path)
-        
-        return None
+        return get_parser(file_path)
 
     def get_file_content(self, file_id: str):
 
         loader = self.get_file_loader(file_id=file_id)
+        if loader is None:
+            return []
+        if self.get_file_extension(file_id).lower() in {
+            ProcessingEnum.EML.value,
+            ProcessingEnum.MSG.value,
+        }:
+            return load_email_with_attachments(loader.file_path, DataController().validate_file)
         return loader.load()
 
     def process_file_content(self, file_content: list, file_id: str,
@@ -50,21 +55,12 @@ class ProcessController(BaseController):
             length_function=len,
         )
 
-        file_content_texts = [
-            rec.page_content
-            for rec in file_content
-        ]
-
-        file_content_metadata = [
-            rec.metadata
-            for rec in file_content
-        ]
-
-        chunks = text_splitter.create_documents(
-            file_content_texts,
-            metadatas=file_content_metadata
-        )
-
+        chunks = []
+        for document in file_content:
+            parts = text_splitter.split_documents([document])
+            if not parts and "format" in document.metadata:
+                parts = [document]
+            chunks.extend(parts)
         return chunks
 
 
