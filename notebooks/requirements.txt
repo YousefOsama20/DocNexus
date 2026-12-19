@@ -1,0 +1,5 @@
+﻿pandas
+matplotlib
+ipykernel
+nbclient
+nbformat

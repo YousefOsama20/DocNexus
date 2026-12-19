@@ -1,0 +1,120 @@
+Source,Method,Line,Planned,Observed notebooks,Status,Dependency or fixture
+controllers/BaseController.py,BaseController.__init__,15,10,01 10,exercised,
+controllers/BaseController.py,BaseController.generate_random_string,30,10,10,exercised,
+controllers/DataController.py,DataController.__init__,23,01,01 10,exercised,
+controllers/DataController.py,DataController.validate_uploaded_file,32,01,01 10,exercised,
+controllers/DataController.py,DataController.validate_file,48,01,01 10,exercised,
+controllers/DataController.py,DataController.generate_unique_filepath,69,01,01 10,exercised,
+controllers/DataController.py,DataController.get_clean_file_name,116,01,01 10,exercised,
+controllers/ProcessController.py,ProcessController.__init__,29,10,10,exercised,
+controllers/ProcessController.py,ProcessController.get_file_extension,43,10,10,exercised,
+controllers/ProcessController.py,ProcessController.get_file_loader,54,10,10,exercised,
+controllers/ProcessController.py,ProcessController.get_file_content,85,10,10,exercised,
+controllers/ProcessController.py,ProcessController.preprocess_file,111,10,07,exercised,
+controllers/ProcessController.py,ProcessController.process_file,115,10,10,exercised,
+controllers/ProcessController.py,ProcessController.process_file_content,162,10,10,exercised,
+controllers/ProjectController.py,ProjectController.__init__,9,10,01 10,exercised,
+controllers/ProjectController.py,ProjectController.get_project_path,17,10,10,exercised,
+helpers/config.py,get_settings,56,10,01 02 04 06 10,exercised,
+helpers/NLPSettings.py,NLPSettings.require_evidence,31,07,01 02 04 05 06 07 10,exercised,
+main.py,lifespan,13,10,10,exercised,
+models/enums/ProcessingEnum.py,ProcessingEnumGroup.folder_for_extension,65,10,01 10,exercised,
+models/schemas/OCRBlock.py,OCRBlock.bounding_box,23,06,04 06 07 10,exercised,
+models/schemas/OCRResult.py,OCRResult.metadata,28,06,02 04 06 07 10,exercised,
+models/schemas/PreprocessedDocument.py,Page.trace,66,07,07,exercised,
+routes/base.py,welcome,11,10,10,exercised,
+routes/data.py,upload_data,20,10,10,exercised,
+routes/data.py,process_endpoint,93,10,10,exercised,
+services/document_processing/BaseParser.py,FileParser.__init__,17,02 04,02 04 06 08 10,exercised,
+services/document_processing/BaseParser.py,FileParser.load,27,02 04,02 04 06 08 10,exercised,
+services/document_processing/ParserFactory.py,get_parser,38,02 04,02 04 06 08 10,exercised,
+services/document_processing/parsers/CSVParser.py,load_csv,6,08,02 08 10,exercised,Generated documents
+services/document_processing/parsers/EmailAttachmentProcessor.py,load_email_with_attachments,15,02 04,10,exercised,Generated documents
+services/document_processing/parsers/EmailAttachmentProcessor.py,_load_email,40,02 04,10,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,_html_body,39,02 04,10,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,_eml_parts,55,02 04,02 04 10,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,_eml_attachment_bytes,78,02 04,10,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,load_eml,98,02 04,02 04,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,open_eml,115,02 04,02 04 10,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,_msg_attachment_bytes,169,02 04,10,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,_msg_attachment,182,02 04,02 10,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,load_msg,204,02 04,02,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,open_msg,221,02 04,02 10,exercised,Generated documents
+services/document_processing/parsers/EmailParser.py,EmailAttachment.metadata,29,02 04,02 10,exercised,Generated documents
+services/document_processing/parsers/ExcelParser.py,load_xlsx,7,08,02 04 08 10,exercised,Generated documents
+services/document_processing/parsers/ExcelParser.py,load_xls,69,08,02 08 10,exercised,Generated documents
+services/document_processing/parsers/HTMLParser.py,load_html,5,02 04,02 08 10,exercised,Generated documents
+services/document_processing/parsers/ImageParser.py,load_image,10,02 04,02 06 10,exercised,Generated documents
+services/document_processing/parsers/JSONParser.py,load_json,6,02 04,02 10,exercised,Generated documents
+services/document_processing/parsers/PDFParser.py,_render_page,18,02 04,04,exercised,Generated documents
+services/document_processing/parsers/PDFParser.py,_tokens,63,02 04,04,exercised,Generated documents
+services/document_processing/parsers/PDFParser.py,_covered_by_native,75,02 04,04,exercised,Generated documents
+services/document_processing/parsers/PDFParser.py,load_pdf,102,02 04,04 10,exercised,Generated documents
+services/document_processing/parsers/PDFParser.py,to_pdf_point,47,02 04,04,exercised,Generated documents
+services/document_processing/parsers/PowerPointParser.py,_slide_shapes,6,02 04,02 08 10,exercised,Generated documents
+services/document_processing/parsers/PowerPointParser.py,load_pptx,22,02 04,02 08 10,exercised,Generated documents
+services/document_processing/parsers/TextParser.py,load_text,6,02 04,02 04 10,exercised,Generated documents
+services/document_processing/parsers/WordParser.py,load_word,7,02 04,04 08 10,exercised,Generated documents
+services/document_processing/parsers/XMLParser.py,load_xml,5,02 04,02 10,exercised,Generated documents
+services/image_processing/CoordinateMapper.py,CoordinateMapper.__init__,13,05,05 06 10,exercised,
+services/image_processing/CoordinateMapper.py,CoordinateMapper.add_transform,21,05,05 06 10,exercised,
+services/image_processing/CoordinateMapper.py,CoordinateMapper.to_original,43,05,05 06 10,exercised,
+services/image_processing/ImageGeometry.py,ImageGeometry.estimate_skew,9,05,05 06 10,exercised,
+services/image_processing/ImageGeometry.py,ImageGeometry.rotate,51,05,05,exercised,
+services/image_processing/ImageGeometry.py,ImageGeometry.perspective_correction,97,05,05,exercised,
+services/image_processing/ImageGeometry.py,ImageGeometry.find_document_corners,164,05,05 06 10,exercised,
+services/image_processing/ImageGeometry.py,ImageGeometry.crop,200,05,05,exercised,
+services/image_processing/ImageLoader.py,ImageLoader.load,11,05,02 06 10,exercised,
+services/image_processing/ImagePreprocessor.py,grayscale,3,05,05 06 10,exercised,
+services/image_processing/ImagePreprocessor.py,gaussian_filter,18,05,05 06,exercised,
+services/image_processing/ImagePreprocessor.py,median_filter,32,05,05 06,exercised,
+services/image_processing/ImagePreprocessor.py,adaptive_threshold,46,05,05 06,exercised,
+services/image_processing/ImagePreprocessor.py,otsu_threshold,60,05,05 06,exercised,
+services/image_processing/ImagePreprocessor.py,apply_clahe,74,05,05 06,exercised,
+services/image_processing/ImageQualityAnalyzer.py,ImageQualityAnalyzer.analyze,9,05,05 06 10,exercised,
+services/image_processing/PreprocessingPipeline.py,PreprocessingPipeline.__init__,17,05,02 04 05 06 10,exercised,
+services/image_processing/PreprocessingPipeline.py,PreprocessingPipeline.process,25,05,05 06 10,exercised,
+services/nlp_preprocessing/ArabicTextProcessor.py,ArabicTextProcessor.controls,11,07,07 10,exercised,
+services/nlp_preprocessing/ArabicTextProcessor.py,ArabicTextProcessor.apply,16,07,07 10,exercised,
+services/nlp_preprocessing/DigitNormalizer.py,DigitNormalizer.apply,8,07,07 10,exercised,
+services/nlp_preprocessing/EvidenceMapper.py,EvidenceMapper.__init__,12,07,07 10,exercised,
+services/nlp_preprocessing/EvidenceMapper.py,EvidenceMapper.edit,23,07,07 10,exercised,
+services/nlp_preprocessing/EvidenceMapper.py,EvidenceMapper.mappings,45,07,07 10,exercised,
+services/nlp_preprocessing/EvidenceMapper.py,EvidenceMapper.contributors,63,07,07 10,exercised,
+services/nlp_preprocessing/EvidenceMapper.py,EvidenceMapper.references,77,07,07 10,exercised,
+services/nlp_preprocessing/HeaderFooterDetector.py,HeaderFooterDetector.apply,11,07,07 10,exercised,
+services/nlp_preprocessing/LanguageDetector.py,language_profiles,11,07,07 10,exercised,
+services/nlp_preprocessing/LanguageDetector.py,LanguageDetector.__init__,34,07,07 10,exercised,
+services/nlp_preprocessing/LanguageDetector.py,LanguageDetector.detect,40,07,07 10,exercised,
+services/nlp_preprocessing/LineReconstructor.py,LineReconstructor.apply,11,07,07 10,exercised,
+services/nlp_preprocessing/LineReconstructor.py,join,13,07,07 10,exercised,
+services/nlp_preprocessing/NLPPreprocessingPipeline.py,NLPPreprocessingPipeline.__init__,29,07,07 10,exercised,
+services/nlp_preprocessing/NLPPreprocessingPipeline.py,NLPPreprocessingPipeline.language,38,07,07 10,exercised,
+services/nlp_preprocessing/NLPPreprocessingPipeline.py,NLPPreprocessingPipeline.process,44,07,07 10,exercised,
+services/nlp_preprocessing/NLPPreprocessingPipeline.py,NLPPreprocessingPipeline._page,59,07,07 10,exercised,
+services/nlp_preprocessing/NLPPreprocessingPipeline.py,span,91,07,07 10,exercised,
+services/nlp_preprocessing/PatternDetector.py,PatternDetector.__init__,22,07,07 10,exercised,
+services/nlp_preprocessing/PatternDetector.py,PatternDetector.detect,26,07,07 10,exercised,
+services/nlp_preprocessing/SourceBlocks.py,source_blocks,7,07,07 10,exercised,
+services/nlp_preprocessing/TextSegmenter.py,TextSegmenter.paragraphs,8,07,07 10,exercised,
+services/nlp_preprocessing/TextSegmenter.py,TextSegmenter.sentences,13,07,07 10,exercised,
+services/nlp_preprocessing/UnicodeNormalizer.py,UnicodeNormalizer.__init__,9,07,07 10,exercised,
+services/nlp_preprocessing/UnicodeNormalizer.py,UnicodeNormalizer.apply,15,07,07 10,exercised,
+services/nlp_preprocessing/WhitespaceNormalizer.py,WhitespaceNormalizer.apply,10,07,07 10,exercised,
+services/ocr/BaseOCRProvider.py,BaseOCRProvider.recognize,11,06,,untested,
+services/ocr/evaluate.py,_deskew,21,06,06,exercised,
+services/ocr/evaluate.py,_variants,34,06,06,exercised,
+services/ocr/evaluate.py,save_overlay,56,06,06,exercised,
+services/ocr/evaluate.py,main,82,06,06,exercised,
+services/ocr/OCRFactory.py,OCRFactory.create,9,06,06 10,exercised,
+services/ocr/OCRService.py,reading_text,17,06,04 06 10,exercised,
+services/ocr/OCRService.py,OCRService.__init__,72,06,02 04 06 10,exercised,
+services/ocr/OCRService.py,OCRService.process_image,81,06,02 06 10,exercised,
+services/ocr/providers/PaddleOCRProvider.py,_model,16,06,06,exercised,Live OCR requires local engine and weights
+services/ocr/providers/PaddleOCRProvider.py,_recognize,57,06,06,exercised,Live OCR requires local engine and weights
+services/ocr/providers/PaddleOCRProvider.py,PaddleOCRProvider.__init__,88,06,06,exercised,Live OCR requires local engine and weights
+services/ocr/providers/PaddleOCRProvider.py,PaddleOCRProvider.recognize,96,06,06,exercised,Live OCR requires local engine and weights
+services/ocr/providers/TesseractProvider.py,TesseractProvider.__init__,19,06,06 10,exercised,Live OCR requires local engine and weights
+services/ocr/providers/TesseractProvider.py,TesseractProvider._run,27,06,06,exercised,Live OCR requires local engine and weights
+services/ocr/providers/TesseractProvider.py,TesseractProvider.orientation,55,06,06,exercised,Live OCR requires local engine and weights
+services/ocr/providers/TesseractProvider.py,TesseractProvider.recognize,76,06,06,exercised,Live OCR requires local engine and weights
