@@ -1,0 +1,25 @@
+import regex
+
+from .EvidenceMapper import EvidenceMapper
+
+
+class WhitespaceNormalizer:
+    """Normalize prose without flattening structured rows."""
+
+    @staticmethod
+    def apply(source: EvidenceMapper, table: bool = False, paragraphs: bool = True,
+              preserve_tables: bool = True) -> None:
+        """Keep indentation, delimited columns and aligned numeric cells."""
+        source.edit("line_endings", r"\r\n?", lambda _: "\n")
+        if table and preserve_tables:
+            return
+        source.edit("spaces", r"[\u00a0\u202f]", lambda _: " ")
+        structured = set()
+        if preserve_tables:
+            for line in regex.finditer(r"[^\n]+", source.text):
+                if regex.search(r"\t.*\t|\||\d {2,}| {2,}\d| {3,}\S.* {3,}\S", line[0]):
+                    structured.add(line.start())
+        source.edit("whitespace", r"(?<=\S)(?:[ \t]{2,}|\t)",
+                    lambda m: m[0] if m.string.rfind("\n", 0, m.start())+1 in structured else " ")
+        if not paragraphs:
+            source.edit("paragraphs", r"\n{2,}", lambda _: "\n")

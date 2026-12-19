@@ -1,0 +1,29 @@
+import regex
+
+
+class PatternDetector:
+    """Find business candidates without modifying text."""
+
+    patterns = {
+        "email": r"[\w.+-]+@[\w.-]+\.\p{L}{2,}",
+        "url": r"(?:https?://|www\.)[^\s<>]+(?<![.,!?،؛)])",
+        "phone": r"(?<![\w-])(?!(?:\d{4}-\d\d-\d\d|\d\d-\d\d-\d{4})\b)\+?\d(?:[ ().-]*\d){6,14}(?!\w)",
+        "date": r"\b\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b",
+        "timestamp": r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?",
+        "invoice": r"\b(?:INV(?:OICE)?|فاتورة)(?:[ #:/-]+|(?=\d))\w+(?:[-./]\w+)*",
+        "purchase_order": r"\b(?:PO|purchase order|أمر شراء)(?:[ #:/-]+|(?=\d))\w+(?:[-./]\w+)*",
+        "sku": r"\b(?:SKU|product(?: id)?)(?:[ #:/-]+|(?=\d))\w+(?:[-./]\w+)*",
+        "tracking": r"\b(?:tracking(?: number| id)?[ #:/-]*[\w-]+|1Z[A-Z0-9]{16})\b",
+    }
+    unit = r"(?:\p{Sc}|USD|EUR|GBP|EGP|AED|SAR|ج\.م|ريال|جنيه)"
+    amount = r"[-−+]?\d+(?:[.,٬٫]\d+)*"
+    patterns["currency"] = rf"[-−]?{unit}\h*{amount}|{amount}\h*{unit}"
+
+    def __init__(self, extra: dict[str, str] | None = None) -> None:
+        """Compile built-in and configured expressions once per pipeline."""
+        self.rules = {k: regex.compile(v, regex.I) for k, v in (self.patterns | (extra or {})).items()}
+
+    def detect(self, text: str) -> list[tuple[int, int, str]]:
+        """Return ordered, potentially overlapping matches."""
+        return sorted((m.start(), m.end(), k) for k, rule in self.rules.items()
+                      for m in rule.finditer(text, timeout=2) if m[0])

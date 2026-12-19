@@ -1,7 +1,9 @@
 import logging
 import os
 
-from langchain_community.document_loaders import PyMuPDFLoader
+from langchain_core.documents import Document
+from models.schemas.PreprocessedDocument import PreprocessedDocument
+from services.nlp_preprocessing.NLPPreprocessingPipeline import NLPPreprocessingPipeline
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from models import ProcessingEnum, ProcessingEnumGroup
@@ -106,6 +108,10 @@ class ProcessController(BaseController):
             return load_email_with_attachments(loader.file_path, DataController().validate_file)
         return loader.load()
 
+    def preprocess_file(self, file_id: str) -> PreprocessedDocument:
+        """Return structured evidence before chunking."""
+        return NLPPreprocessingPipeline(self.app_settings).process(self.get_file_content(file_id), file_id)
+
     def process_file(self, file_id: str, chunk_size: int = 100, overlap_size: int = 20):
         """Load and split an uploaded file while logging processing outcomes.
 
@@ -160,7 +166,7 @@ class ProcessController(BaseController):
 
         Args:
             file_content: Loaded documents to split in their existing order.
-            file_id: Source file identifier supplied by the caller. Currently unused.
+            file_id: Source identifier for preprocessing.
             chunk_size: Target chunk length in characters.
             overlap_size: Target number of overlapping characters in adjacent chunks.
 
@@ -176,6 +182,12 @@ class ProcessController(BaseController):
             length_function=len,
         )
 
+        if self.app_settings.NLP_PREPROCESSING_ENABLED:
+            result = NLPPreprocessingPipeline(self.app_settings).process(file_content, file_id)
+            file_content = [
+                Document(page_content=page.normalized_text, metadata=page.metadata)
+                for page in result.pages
+            ]
         chunks = []
         for document in file_content:
             parts = text_splitter.split_documents([document])

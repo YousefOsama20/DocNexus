@@ -4,7 +4,10 @@ from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+from .NLPSettings import NLPSettings
+
+
+class Settings(BaseSettings, NLPSettings):
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[1] / ".env",

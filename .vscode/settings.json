@@ -6,5 +6,6 @@
       "args": ["-NoExit", "-Command", "conda activate Agent"]
     }
   },
-  "terminal.integrated.defaultProfile.windows": "PowerShell (Agent)"
+  "terminal.integrated.defaultProfile.windows": "PowerShell (Agent)",
+  "python.terminal.useEnvFile": true
 }

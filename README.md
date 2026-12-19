@@ -1,5 +1,9 @@
 # DocNexus
 
+## NLP preprocessing
+
+Phase 2D processes native and OCR text before chunking. See the [pipeline guide](src/services/nlp_preprocessing/README.md) for configuration, evidence tracing and a [structured example](src/services/nlp_preprocessing/example.json).
+
 ## Image and PDF OCR
 
 Install the API and image-processing dependencies with `python -m pip install -r src/requirements.txt`. For PaddleOCR, install `src/requirements-paddle.txt` in an environment with a compatible PaddlePaddle wheel. The base install supports Tesseract on its own.

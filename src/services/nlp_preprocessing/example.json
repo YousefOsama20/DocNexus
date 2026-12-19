@@ -1,0 +1,156 @@
+{
+  "document_id": "sample",
+  "language": {
+    "code": "en",
+    "scores": {
+      "en": 0.99
+    },
+    "scripts": [
+      "Latin"
+    ]
+  },
+  "pages": [
+    {
+      "page_number": 1,
+      "raw_text": "Payment  Status: Not Paid\n\nINV-٢٠٢٦-۰۰۱",
+      "normalized_text": "Payment Status: Not Paid\n\nINV-2026-001",
+      "metadata": {},
+      "blocks": [
+        {
+          "block_id": "0-line0",
+          "block_type": "line",
+          "raw_text": "Payment  Status: Not Paid",
+          "start": 0,
+          "end": 25,
+          "ambiguous": false,
+          "metadata": {},
+          "language": {
+            "code": "en",
+            "scores": {
+              "en": 0.99
+            },
+            "scripts": [
+              "Latin"
+            ]
+          },
+          "role": null
+        },
+        {
+          "block_id": "0-line27",
+          "block_type": "line",
+          "raw_text": "INV-٢٠٢٦-۰۰۱",
+          "start": 27,
+          "end": 39,
+          "ambiguous": false,
+          "metadata": {},
+          "language": {
+            "code": "und",
+            "scores": {},
+            "scripts": [
+              "Latin"
+            ]
+          },
+          "role": null
+        }
+      ],
+      "language": {
+        "code": "en",
+        "scores": {
+          "en": 0.99
+        },
+        "scripts": [
+          "Latin"
+        ]
+      },
+      "operations": [
+        "whitespace",
+        "digits"
+      ],
+      "mappings": [
+        {
+          "start": 0,
+          "end": 7,
+          "raw_start": 0,
+          "raw_end": 7,
+          "ambiguous": false
+        },
+        {
+          "start": 7,
+          "end": 8,
+          "raw_start": 7,
+          "raw_end": 9,
+          "ambiguous": true
+        },
+        {
+          "start": 8,
+          "end": 38,
+          "raw_start": 9,
+          "raw_end": 39,
+          "ambiguous": false
+        }
+      ],
+      "bidi_controls": [],
+      "paragraphs": [
+        {
+          "id": "0-paragraph-0",
+          "type": "paragraph",
+          "value": "Payment Status: Not Paid",
+          "start": 0,
+          "end": 24,
+          "block_ids": [
+            "0-line0"
+          ],
+          "paragraph_id": null
+        },
+        {
+          "id": "0-paragraph-26",
+          "type": "paragraph",
+          "value": "INV-2026-001",
+          "start": 26,
+          "end": 38,
+          "block_ids": [
+            "0-line27"
+          ],
+          "paragraph_id": null
+        }
+      ],
+      "sentences": [
+        {
+          "id": "0-sentence-0",
+          "type": "sentence",
+          "value": "Payment Status: Not Paid",
+          "start": 0,
+          "end": 24,
+          "block_ids": [
+            "0-line0"
+          ],
+          "paragraph_id": "0-paragraph-0"
+        },
+        {
+          "id": "0-sentence-26",
+          "type": "sentence",
+          "value": "INV-2026-001",
+          "start": 26,
+          "end": 38,
+          "block_ids": [
+            "0-line27"
+          ],
+          "paragraph_id": "0-paragraph-26"
+        }
+      ],
+      "patterns": [
+        {
+          "id": "0-invoice-26",
+          "type": "invoice",
+          "value": "INV-2026-001",
+          "start": 26,
+          "end": 38,
+          "block_ids": [
+            "0-line27"
+          ],
+          "paragraph_id": null
+        }
+      ]
+    }
+  ]
+}
