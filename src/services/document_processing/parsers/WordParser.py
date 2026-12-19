@@ -6,6 +6,18 @@ from langchain_core.documents import Document
 
 def load_word(file_path: str)-> list[Document]:
 
+    """Extract top-level paragraphs and tables in document order.
+
+    Args:
+        file_path: Path to the DOCX file.
+
+    Returns:
+        One document per paragraph or table, with its position and style or row
+        metadata.
+
+    Raises:
+        PackageNotFoundError: If python-docx cannot locate the Word package.
+    """
     word = WordDocument(file_path)
     documents = []
 

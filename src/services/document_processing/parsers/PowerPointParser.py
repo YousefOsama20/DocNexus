@@ -4,6 +4,14 @@ from pptx.shapes.group import GroupShape
 
 
 def _slide_shapes(shapes):
+    """Walk slide shapes and expand nested groups in place.
+
+    Args:
+        shapes: Iterable of shapes on a slide or in a group.
+
+    Yields:
+        Individual non-group shapes in traversal order.
+    """
     for shape in shapes:
         if isinstance(shape, GroupShape):
             yield from _slide_shapes(shape.shapes)
@@ -12,6 +20,18 @@ def _slide_shapes(shapes):
 
 
 def load_pptx(file_path: str) -> list[Document]:
+    """Extract text and tables from PowerPoint slides and grouped shapes.
+
+    Args:
+        file_path: Path to the PPTX file.
+
+    Returns:
+        One document per slide with rendered text, a one-based slide number, and table
+        rows.
+
+    Raises:
+        PackageNotFoundError: If python-pptx cannot locate the presentation package.
+    """
     presentation = Presentation(file_path)
     documents = []
     for index, slide in enumerate(presentation.slides, start=1):

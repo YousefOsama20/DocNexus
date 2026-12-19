@@ -11,6 +11,17 @@ logger = logging.getLogger("docnexus")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    """Configure application logging for the FastAPI lifespan.
+
+    Resolve the DocNexus logger level from DOCNEXUS_LOG_LEVEL and fall back to INFO for
+    invalid values. Log startup and shutdown around the application lifetime.
+
+    Args:
+        _app: FastAPI application supplied by the framework. Currently unused.
+
+    Yields:
+        None while the application is running.
+    """
     logging.basicConfig(
         level=logging.WARNING,
         format="%(asctime)s %(levelname)s [%(name)s] %(message)s",

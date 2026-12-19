@@ -4,6 +4,7 @@ from enum import Enum
 class ProcessingEnum(str, Enum):
 
     # PDF Documents
+    """Enumerate file suffixes used by the processing and storage layers."""
     PDF = ".pdf"
 
     # Images and Scanned Documents
@@ -43,6 +44,7 @@ class ProcessingEnum(str, Enum):
 
 
 class ProcessingEnumGroup(Enum):
+    """Group file extensions by project storage directory."""
     PDF = (ProcessingEnum.PDF,)
     IMAGE = (
         ProcessingEnum.PNG,
@@ -61,6 +63,14 @@ class ProcessingEnumGroup(Enum):
 
     @classmethod
     def folder_for_extension(cls, extension: str) -> str:
+        """Map a file extension to its normalized storage folder.
+
+        Args:
+            extension: File suffix, typically including a leading period.
+
+        Returns:
+            The lowercase group name, or the lowercase extension if it has no group.
+        """
         extension = extension.lower()
         for group in cls:
             if extension in group.value:

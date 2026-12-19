@@ -3,6 +3,21 @@ from langchain_core.documents import Document
 
 
 def load_html(file_path: str) -> list[Document]:
+    """Extract visible text and structural metadata from HTML.
+
+    Args:
+        file_path: Path to the HTML file.
+
+    Returns:
+        A one-document list containing visible text, title, headings, tables, and links.
+
+    Raises:
+        OSError: If the file cannot be opened or read.
+
+    Notes:
+        Scripts, styles, and noscript elements are discarded. Link targets are recorded
+        without being fetched.
+    """
     with open(file_path, "rb") as file:
         soup = BeautifulSoup(file, "lxml")
 

@@ -39,6 +39,16 @@ SUPPORTED_MIME_TYPES = (
 
 @pytest.fixture
 def api_client(monkeypatch, tmp_path):
+    """Provide an API client with a temporary project and controlled settings.
+
+    Args:
+        monkeypatch: Fixture used to override environment settings and the project
+            resolver.
+        tmp_path: Temporary parent directory for project storage.
+
+    Yields:
+        A TestClient while the FastAPI lifespan is active.
+    """
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     monkeypatch.setenv("APP_NAME", "DocNexus")
     monkeypatch.setenv("APP_VERSION", "1.0")
@@ -54,6 +64,14 @@ def api_client(monkeypatch, tmp_path):
 
 @pytest.fixture
 def xlsx_file(tmp_path):
+    """Create a workbook with formulas, a merged range, and a hidden worksheet.
+
+    Args:
+        tmp_path: Temporary directory for the workbook.
+
+    Returns:
+        The path to the generated XLSX file.
+    """
     path = tmp_path / "invoice.XLSX"
     workbook = openpyxl.Workbook()
     sheet = workbook.active
@@ -68,6 +86,14 @@ def xlsx_file(tmp_path):
 
 @pytest.fixture
 def xls_file(tmp_path):
+    """Create a legacy workbook with a zero-padded string and a number.
+
+    Args:
+        tmp_path: Temporary directory for the workbook.
+
+    Returns:
+        The path to the generated XLS file.
+    """
     path = tmp_path / "legacy.xls"
     workbook = xlwt.Workbook()
     sheet = workbook.add_sheet("Legacy")
@@ -79,6 +105,14 @@ def xls_file(tmp_path):
 
 @pytest.fixture
 def pdf_file(tmp_path):
+    """Create a one-page PDF with a native text layer.
+
+    Args:
+        tmp_path: Temporary directory for the PDF.
+
+    Returns:
+        The path to the generated PDF.
+    """
     path = tmp_path / "invoice.pdf"
     with pymupdf.open() as pdf:
         pdf.new_page().insert_text((72, 72), "Invoice PDF")
@@ -88,6 +122,14 @@ def pdf_file(tmp_path):
 
 @pytest.fixture
 def docx_file(tmp_path):
+    """Create a Word file containing a single paragraph.
+
+    Args:
+        tmp_path: Temporary directory for the Word file.
+
+    Returns:
+        The path to the generated DOCX file.
+    """
     path = tmp_path / "paragraph.docx"
     word = WordDocument()
     word.add_paragraph("Word paragraph")
@@ -97,6 +139,14 @@ def docx_file(tmp_path):
 
 @pytest.fixture
 def pptx_file(tmp_path):
+    """Create a slide containing grouped text and a table.
+
+    Args:
+        tmp_path: Temporary directory for the presentation.
+
+    Returns:
+        The path to the generated PPTX file.
+    """
     path = tmp_path / "invoice.pptx"
     presentation = Presentation()
     slide = presentation.slides.add_slide(presentation.slide_layouts[6])
@@ -111,6 +161,16 @@ def pptx_file(tmp_path):
 
 @pytest.fixture
 def eml_file(tmp_path, pdf_file, xlsx_file):
+    """Create an EML message containing valid, invalid, and nested attachments.
+
+    Args:
+        tmp_path: Temporary directory for the message.
+        pdf_file: PDF fixture attached to the root message.
+        xlsx_file: Workbook fixture attached to the root message.
+
+    Returns:
+        The path to the serialized email.
+    """
     message = EmailMessage()
     message["Subject"] = "Invoice"
     message["From"] = "sender@example.invalid"
@@ -138,10 +198,24 @@ def eml_file(tmp_path, pdf_file, xlsx_file):
 
 @pytest.fixture
 def msg_file(tmp_path):
+    """Create a Unicode Outlook message with by-value and embedded attachments.
+
+    Args:
+        tmp_path: Temporary directory for the message.
+
+    Returns:
+        The path to the generated MSG file.
+    """
     path = tmp_path / "invoice.msg"
     writer = OleWriter()
 
     def add_string(stream, value):
+        """Write a UTF-16LE string stream for the Outlook fixture.
+
+        Args:
+            stream: Stream name or nested storage path understood by the OLE writer.
+            value: Text to encode and store in the stream.
+        """
         writer.addEntry(stream, value.encode("utf-16-le"))
 
     # Write a Unicode Outlook message with both by-value and embedded attachments.

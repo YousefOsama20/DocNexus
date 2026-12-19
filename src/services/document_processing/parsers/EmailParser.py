@@ -15,15 +15,37 @@ from langchain_core.documents import Document
 
 @dataclass(frozen=True)
 class EmailAttachment:
+    """Describe a message attachment and defer reading its payload.
+
+    Attributes:
+        filename: Reported attachment filename, if available.
+        content_type: Reported or inferred MIME type, if available.
+        read_bytes: Callable returning payload bytes or None if unavailable.
+    """
     filename: str | None
     content_type: str | None
     read_bytes: Callable[[], bytes | None]
 
     def metadata(self) -> dict:
+        """Return the filename and MIME type without reading the payload.
+
+        Returns:
+            A dictionary with the filename and content_type keys, whose values may be
+            None.
+        """
         return {"filename": self.filename, "content_type": self.content_type}
 
 
 def _html_body(html: str | bytes) -> str:
+    """Extract visible text from an HTML email body.
+
+    Args:
+        html: HTML markup as text or encoded bytes.
+
+    Returns:
+        Stripped text segments separated by newlines after removing scripts, styles, and
+        noscript content.
+    """
     soup = BeautifulSoup(html, "html.parser")
     for element in soup(["script", "style", "noscript"]):
         element.decompose()
@@ -31,6 +53,16 @@ def _html_body(html: str | bytes) -> str:
 
 
 def _eml_parts(message, body):
+    """Walk MIME parts that represent attachments.
+
+    Args:
+        message: Parsed email message or multipart container to inspect.
+        body: Selected body part to skip, or None if none was selected.
+
+    Yields:
+        Explicit attachments, named parts, and implicit attachment parts in message
+        traversal order.
+    """
     implicit_attachments = {id(part) for part in message.iter_attachments()}
     for part in message.iter_parts():
         if part is body:
@@ -44,6 +76,15 @@ def _eml_parts(message, body):
 
 
 def _eml_attachment_bytes(part) -> bytes | None:
+    """Read or serialize an EML attachment payload.
+
+    Args:
+        part: The selected MIME part.
+
+    Returns:
+        Decoded payload bytes, a serialized nested message or multipart part, or None if
+        no supported payload is available.
+    """
     payload = part.get_payload(decode=True)
     if payload is not None:
         return payload
@@ -55,12 +96,36 @@ def _eml_attachment_bytes(part) -> bytes | None:
 
 
 def load_eml(file_path: str) -> list[Document]:
+    """Load the body and attachment descriptors of an EML message.
+
+    Args:
+        file_path: Path to the message file.
+
+    Returns:
+        A one-document list with message text, headers, and attachment metadata.
+
+    Raises:
+        OSError: If the message cannot be opened or read.
+    """
     with open_eml(file_path) as (document, _):
         return [document]
 
 
 @contextmanager
 def open_eml(file_path: str):
+    """Expose a parsed EML message and lazy attachment descriptors.
+
+    Prefer a plain-text body to HTML and extract visible text when HTML is selected.
+
+    Args:
+        file_path: Path to the EML file.
+
+    Yields:
+        A pair containing the message document and its attachment descriptors.
+
+    Raises:
+        OSError: If the message cannot be opened or read.
+    """
     with open(file_path, "rb") as file:
         message = BytesParser(policy=policy.default).parse(file)
 
@@ -102,11 +167,28 @@ def open_eml(file_path: str):
 
 
 def _msg_attachment_bytes(attachment) -> bytes | None:
+    """Retrieve a byte-valued Outlook attachment payload.
+
+    Args:
+        attachment: Attachment object provided by the Outlook message reader.
+
+    Returns:
+        Payload bytes if the data attribute contains bytes, otherwise None.
+    """
     data = getattr(attachment, "data", None)
     return data if isinstance(data, bytes) else None
 
 
 def _msg_attachment(attachment) -> EmailAttachment:
+    """Build an attachment descriptor from an Outlook attachment.
+
+    Args:
+        attachment: Outlook attachment, which may contain an embedded message.
+
+    Returns:
+        A descriptor with deferred payload access. Embedded messages use MSG export and
+        a normalized filename.
+    """
     filename = attachment.longFilename or attachment.shortFilename
     if isinstance(attachment, EmbeddedMsgAttachment):
         if PureWindowsPath(filename or "").suffix.lower() != ".msg":
@@ -120,12 +202,40 @@ def _msg_attachment(attachment) -> EmailAttachment:
 
 
 def load_msg(file_path: str) -> list[Document]:
+    """Load the body and attachment descriptors of an Outlook MSG file.
+
+    Args:
+        file_path: Path to the Outlook message file.
+
+    Returns:
+        A one-document list with message text, headers, and attachment metadata.
+
+    Raises:
+        OSError: If the message cannot be opened or read.
+    """
     with open_msg(file_path) as (document, _):
         return [document]
 
 
 @contextmanager
 def open_msg(file_path: str):
+    """Expose a parsed Outlook message and its attachment descriptors.
+
+    Prefer the plain-text body and extract visible HTML text when the plain body is
+    empty.
+
+    Args:
+        file_path: Path to the Outlook MSG file.
+
+    Yields:
+        A pair containing the message document and attachment descriptors.
+
+    Raises:
+        OSError: If the message cannot be opened or read.
+
+    Notes:
+        Read deferred attachment data inside the context while the message is open.
+    """
     with extract_msg.openMsg(file_path) as message:
         text = message.body or ""
         body_type = "text/plain" if text else None

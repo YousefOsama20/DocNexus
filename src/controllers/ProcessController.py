@@ -18,16 +18,54 @@ logger = logging.getLogger(f"docnexus.{__name__}")
 
 class ProcessController(BaseController):
 
+    """Load uploaded documents and split their content within a project.
+
+    Attributes:
+        project_id: Identifier of the selected project.
+        project_path: Storage directory for the selected project.
+    """
     def __init__(self, project_id: str):
+        """Load application settings and resolve the project directory.
+
+        Args:
+            project_id: Identifier used to select the upload directory.
+
+        Raises:
+            OSError: If the project directory cannot be created.
+        """
         super().__init__()
 
         self.project_id = project_id
         self.project_path = ProjectController().get_project_path(project_id=project_id)
 
     def get_file_extension(self, file_id: str):
+        """Extract the final extension without changing its case.
+
+        Args:
+            file_id: File identifier or name to inspect.
+
+        Returns:
+            The extension including its leading period, or an empty string.
+        """
         return os.path.splitext(file_id)[-1]
 
     def get_file_loader(self, file_id: str):
+        """Select a parser for a bare file identifier within the project.
+
+        Search the format group directory, the original extension directory, and then
+        the project root.
+
+        Args:
+            file_id: Identifier expected to match its own basename.
+
+        Returns:
+            A parser bound to the selected path, or None for a rejected identifier or
+            unsupported suffix.
+
+        Notes:
+            For a supported suffix, the returned parser can still point to a missing
+            file.
+        """
         if not file_id or os.path.basename(file_id) != file_id:
             return None
 
@@ -44,6 +82,18 @@ class ProcessController(BaseController):
 
     def get_file_content(self, file_id: str):
 
+        """Load documents and process nested email attachments when applicable.
+
+        Args:
+            file_id: Stored file identifier within the project.
+
+        Returns:
+            A list of documents, including email attachment records when applicable. An
+            unrecognized file identifier yields an empty list.
+
+        Raises:
+            OSError: If a selected file cannot be opened.
+        """
         loader = self.get_file_loader(file_id=file_id)
         if loader is None:
             return []
@@ -57,6 +107,24 @@ class ProcessController(BaseController):
         return loader.load()
 
     def process_file(self, file_id: str, chunk_size: int = 100, overlap_size: int = 20):
+        """Load and split an uploaded file while logging processing outcomes.
+
+        Args:
+            file_id: Stored file identifier within the project.
+            chunk_size: Target chunk length in characters.
+            overlap_size: Target number of overlapping characters in adjacent chunks.
+
+        Returns:
+            The resulting document chunks, or an empty list when no records are
+            produced.
+
+        Raises:
+            ValueError: If the text splitter rejects the chunk configuration.
+            OSError: If the underlying document cannot be opened.
+
+        Notes:
+            Parsing and splitting errors are logged and propagated.
+        """
         logger.info("Processing started project_id=%r file_id=%r", self.project_id, file_id)
         try:
             documents = self.get_file_content(file_id=file_id)
@@ -88,6 +156,20 @@ class ProcessController(BaseController):
     def process_file_content(self, file_content: list, file_id: str,
                             chunk_size: int=100, overlap_size: int=20):
 
+        """Split document text and preserve metadata-only records with a format.
+
+        Args:
+            file_content: Loaded documents to split in their existing order.
+            file_id: Source file identifier supplied by the caller. Currently unused.
+            chunk_size: Target chunk length in characters.
+            overlap_size: Target number of overlapping characters in adjacent chunks.
+
+        Returns:
+            A flat list of chunks and any retained metadata-only documents.
+
+        Raises:
+            ValueError: If the text splitter rejects the chunk configuration.
+        """
         text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,
             chunk_overlap=overlap_size,

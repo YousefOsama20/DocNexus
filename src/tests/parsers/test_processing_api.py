@@ -4,6 +4,20 @@ import pytest
 
 
 def upload_and_process(client, filename, payload, mime_type):
+    """Upload a fixture and submit its returned identifier for processing.
+
+    Args:
+        client: FastAPI test client.
+        filename: Filename reported to the upload endpoint.
+        payload: Bytes sent as the uploaded file.
+        mime_type: MIME type reported for the upload.
+
+    Returns:
+        Decoded JSON from the processing response.
+
+    Raises:
+        AssertionError: If upload or processing fails to return HTTP 200.
+    """
     response = client.post("/api/v1/data/upload/demo", files={"file": (filename, payload, mime_type)})
     assert response.status_code == 200, response.text
     response = client.post(
@@ -25,6 +39,15 @@ def upload_and_process(client, filename, payload, mime_type):
     ],
 )
 def test_process_uploaded_binary_document(api_client, request, fixture_name, mime_type, expected_format):
+    """Verify processing of uploaded binary documents preserves their format metadata.
+
+    Args:
+        api_client: Configured FastAPI test client.
+        request: Pytest request used to look up the input fixture.
+        fixture_name: Name of the fixture containing the binary input.
+        mime_type: Reported upload MIME type.
+        expected_format: Expected parser format identifier.
+    """
     file = request.getfixturevalue(fixture_name)
     records = upload_and_process(api_client, file.name, file.read_bytes(), mime_type)
     assert records[0]["metadata"]["format"] == expected_format
@@ -45,11 +68,27 @@ def test_process_uploaded_binary_document(api_client, request, fixture_name, mim
     ],
 )
 def test_process_uploaded_text_document(api_client, extension, mime_type, content, expected_format):
+    """Verify that supported text formats can be uploaded and parsed.
+
+    Args:
+        api_client: Configured FastAPI test client.
+        extension: Suffix used for the upload.
+        mime_type: Reported upload MIME type.
+        content: Uploaded text bytes.
+        expected_format: Expected parser format identifier.
+    """
     records = upload_and_process(api_client, f"invoice.{extension}", content, mime_type)
     assert records[0]["metadata"]["format"] == expected_format
 
 
 def test_eml_links_nested_and_valid_attachments(api_client, eml_file):
+    """Verify that processed EML attachments retain parent links and statuses.
+
+    Args:
+        api_client: Configured FastAPI test client.
+        eml_file: Fixture containing supported, unsupported, invalid, and nested
+            attachments.
+    """
     records = upload_and_process(api_client, eml_file.name, eml_file.read_bytes(), "message/rfc822")
     assert [record["metadata"]["format"] for record in records] == ["eml", "pdf", "xlsx", "xlsx", "eml", "csv"]
     parent, pdf, sheet, hidden, forwarded, csv = [record["metadata"] for record in records]
@@ -66,6 +105,12 @@ def test_eml_links_nested_and_valid_attachments(api_client, eml_file):
 
 
 def test_msg_links_csv_and_embedded_message(api_client, msg_file):
+    """Verify that MSG attachments link back to their parent message.
+
+    Args:
+        api_client: Configured FastAPI test client.
+        msg_file: Outlook fixture with a CSV and an embedded message.
+    """
     records = upload_and_process(
         api_client, msg_file.name, msg_file.read_bytes(), "application/vnd.ms-outlook"
     )
@@ -78,6 +123,12 @@ def test_msg_links_csv_and_embedded_message(api_client, msg_file):
 
 
 def test_oversized_attachment_is_rejected_and_empty_email_is_retained(api_client, monkeypatch):
+    """Verify that rejecting an oversized attachment preserves the parent email record.
+
+    Args:
+        api_client: Configured FastAPI test client.
+        monkeypatch: Fixture used to lower the file-size limit before processing.
+    """
     email = EmailMessage()
     email.set_content("")
     email.add_attachment(b"x" * (1024 * 1024 + 1), "text", "plain", filename="large.txt")
@@ -93,3 +144,45 @@ def test_oversized_attachment_is_rejected_and_empty_email_is_retained(api_client
     assert response.status_code == 200, response.text
     parent, = response.json()
     assert parent["metadata"]["attachments"][0]["status"] == "file_size_exceeded"
+
+def test_process_uploaded_image_returns_ocr_evidence(api_client, monkeypatch):
+    """Verify that an image upload returns OCR text and its bounding box.
+
+    Args:
+        api_client: Configured FastAPI test client.
+        monkeypatch: Fixture used to enable image uploads and replace provider
+            inference.
+    """
+    from io import BytesIO
+
+    from PIL import Image
+
+    from models.schemas.OCRBlock import OCRBlock
+    from services.ocr.providers.TesseractProvider import TesseractProvider
+
+    monkeypatch.setenv("FILE_ALLOWED_TYPES", '["image/png"]')
+    monkeypatch.setenv("OCR_ENABLED", "True")
+    monkeypatch.setenv("OCR_PROVIDER", "tesseract")
+    monkeypatch.setenv("IMAGE_PREPROCESSING_ENABLED", "False")
+
+    def recognize(self, image, language):
+        """Simulate Tesseract recognition for the upload integration test.
+
+        Args:
+            image: Input image supplied to the provider. Unused by this test double.
+            language: Requested recognition language. Unused by this test double.
+
+        Returns:
+            A list containing a fixed OCR block with known pixel coordinates.
+        """
+        return [OCRBlock(
+            "Invoice 123", [[10, 20], [60, 20], [60, 40], [10, 40]], 0.98, "line"
+        )]
+
+    monkeypatch.setattr(TesseractProvider, "recognize", recognize)
+    payload = BytesIO()
+    Image.new("RGB", (120, 80), "white").save(payload, format="PNG")
+    record, = upload_and_process(api_client, "invoice.PNG", payload.getvalue(), "image/png")
+    assert record["page_content"] == "Invoice 123"
+    assert record["metadata"]["ocr_provider"] == "tesseract"
+    assert record["metadata"]["ocr_blocks"][0]["bounding_box"] == [10, 20, 60, 40]

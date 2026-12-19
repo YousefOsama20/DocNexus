@@ -22,6 +22,26 @@ async def upload_data(project_id: str, file: UploadFile,
         
     
     # validate the file properties
+    """Store a validated multipart upload under the project directory.
+
+    Validate the reported MIME type and size before streaming to disk. A write failure
+    is logged and may leave a partial file.
+
+    Args:
+        project_id: Identifier used to select the project storage directory.
+        file: Multipart upload, including its reported filename, type, and size.
+        app_settings: Injected settings used to choose the stream read size.
+
+    Returns:
+        A JSON response with a success signal and file identifier, or HTTP 400 with a
+        rejection or write-failure signal.
+
+    Raises:
+        OSError: If destination allocation fails before the streaming error handler.
+
+    Notes:
+        This handler relies on surrounding deployment controls for access restrictions.
+    """
     data_controller = DataController()
 
     is_valid, result_signal = data_controller.validate_uploaded_file(file=file)
@@ -70,8 +90,26 @@ async def upload_data(project_id: str, file: UploadFile,
     )
 
 @data_router.post("/process/{project_id}")
-async def process_endpoint(project_id: str, process_request: ProcessRequest):
+def process_endpoint(project_id: str, process_request: ProcessRequest):
 
+    """Parse an uploaded file and return document chunks.
+
+    Args:
+        project_id: Identifier of the project that contains the upload.
+        process_request: Request containing the file identifier, chunk size, and
+            overlap.
+
+    Returns:
+        Document chunks for FastAPI to serialize, or an HTTP 400 response if processing
+        produces no chunks.
+
+    Raises:
+        OSError: If project storage or the selected file cannot be opened.
+        ValueError: If parsing or chunking rejects an input.
+
+    Notes:
+        This handler relies on surrounding deployment controls for access restrictions.
+    """
     file_id = process_request.file_id
     chunk_size = process_request.chunk_size
     overlap_size = process_request.overlap_size
@@ -92,4 +130,3 @@ async def process_endpoint(project_id: str, process_request: ProcessRequest):
         )
 
     return file_chunks
-

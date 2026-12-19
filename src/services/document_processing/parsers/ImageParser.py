@@ -1,53 +1,43 @@
-from PIL import Image, ImageOps, ImageSequence
-import numpy as np
-import cv2
+from pathlib import Path
+
+from langchain_core.documents import Document
+
+from helpers.config import get_settings
+from services.image_processing.ImageLoader import ImageLoader
+from services.ocr.OCRService import OCRService
 
 
-class ImageLoader:
+def load_image(file_path: str) -> list[Document]:
+    """Load image frames and attach OCR evidence to each frame.
 
-    MAX_PIXELS = 20_000_000
-    MAX_PAGES = 100
+    Args:
+        file_path: Path to a supported image file.
 
-    @classmethod
-    def load(cls, file_path: str):
+    Returns:
+        One document per frame with extracted text, page numbering, dimensions, and OCR
+        metadata in EXIF-oriented image pixels.
 
-        with Image.open(file_path) as image:
-
-            for index, frame in enumerate(
-                ImageSequence.Iterator(image),
-                start=1
-            ):
-
-                if index > cls.MAX_PAGES:
-                    raise ValueError("Too many image pages")
-
-                if frame.width * frame.height > cls.MAX_PIXELS:
-                    raise ValueError("Image is too large")
-
-                frame = ImageOps.exif_transpose(frame)
-
-                rgba = frame.convert("RGBA")
-
-                background = Image.new(
-                    "RGBA",
-                    rgba.size,
-                    "white"
-                )
-
-                background.alpha_composite(rgba)
-
-                rgb = np.array(
-                    background.convert("RGB")
-                )
-
-                bgr = cv2.cvtColor(
-                    rgb,
-                    cv2.COLOR_RGB2BGR
-                )
-
-                yield {
-                    "page_number": index,
-                    "image": bgr,
-                    "width": bgr.shape[1],
-                    "height": bgr.shape[0]
-                }
+    Raises:
+        OSError: If Pillow cannot open or decode the input.
+        ValueError: If frame limits are exceeded or preprocessing rejects a transform.
+    """
+    settings = get_settings()
+    service = OCRService(settings)
+    documents = []
+    for page in ImageLoader.load(file_path, settings):
+        result = service.process_image(page["image"])
+        documents.append(Document(
+            page_content=result.raw_text,
+            metadata={
+                "source": file_path,
+                "format": Path(file_path).suffix.lower().lstrip("."),
+                "page_number": page["page_number"],
+                "width": page["width"],
+                "height": page["height"],
+                "coordinate_space": "exif_oriented_image_pixels",
+                **result.metadata(),
+            },
+        ))
+    for document in documents:
+        document.metadata["page_count"] = len(documents)
+    return documents
