@@ -4,15 +4,16 @@ import regex
 class PatternDetector:
     """Find business candidates without modifying text."""
 
+    identifier = r"(?:\h+(?:number|no|id|رقم)\b\.?)?(?:[ #:/-]+|(?=\d))\w+(?:[-./]\w+)*"
     patterns = {
         "email": r"[\w.+-]+@[\w.-]+\.\p{L}{2,}",
-        "url": r"(?:https?://|www\.)[^\s<>]+(?<![.,!?،؛)])",
+        "url": r"(?:https?://|www\.)[^\s<>]+(?<![.,!?؟،؛)])",
         "phone": r"(?<![\w-])(?!(?:\d{4}-\d\d-\d\d|\d\d-\d\d-\d{4})\b)\+?\d(?:[ ().-]*\d){6,14}(?!\w)",
         "date": r"\b\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b",
         "timestamp": r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?",
-        "invoice": r"\b(?:INV(?:OICE)?|فاتورة)(?:[ #:/-]+|(?=\d))\w+(?:[-./]\w+)*",
-        "purchase_order": r"\b(?:PO|purchase order|أمر شراء)(?:[ #:/-]+|(?=\d))\w+(?:[-./]\w+)*",
-        "sku": r"\b(?:SKU|product(?: id)?)(?:[ #:/-]+|(?=\d))\w+(?:[-./]\w+)*",
+        "invoice": r"\b(?:INV(?:OICE)?|فاتورة)" + identifier,
+        "purchase_order": r"\b(?:PO|purchase order|أمر شراء)" + identifier,
+        "sku": r"\b(?:SKU|product(?: id)?)" + identifier,
         "tracking": r"\b(?:tracking(?: number| id)?[ #:/-]*[\w-]+|1Z[A-Z0-9]{16})\b",
     }
     unit = r"(?:\p{Sc}|USD|EUR|GBP|EGP|AED|SAR|ج\.م|ريال|جنيه)"

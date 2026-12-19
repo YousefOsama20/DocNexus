@@ -160,3 +160,43 @@ def test_deleted_evidence() -> None:
     assert page.mappings[-1].start == page.mappings[-1].end == len(page.normalized_text)
     assert page.mappings[-1].raw_end == len(page.raw_text)
     assert page.sentences[0].block_ids == page.sentences[1].block_ids
+
+
+@pytest.mark.parametrize("raw", ["Name\tCity\nAli\tCairo", "Name  City\nAli   Cairo"])
+def test_unlabelled_columns(raw: str) -> None:
+    """Keep aligned two-column rows without explicit table metadata."""
+    assert process(raw).normalized_text == raw
+
+
+def test_business_labels() -> None:
+    """Keep the identifier following English and Arabic label qualifiers."""
+    page = process("Invoice No. A-12\nأمر شراء رقم ١٢٣\nhttps://example.org؟")
+    assert [p.value for p in page.patterns] == [
+        "Invoice No. A-12", "أمر شراء رقم 123", "https://example.org"
+    ]
+    assert page.sentences[0].value.startswith("Invoice No. A-12")
+    assert process("A").language.code == "und"
+
+
+def test_word_evidence() -> None:
+    """Trace repeated OCR tokens and classify complete margin lines."""
+    from services.ocr.OCRService import reading_text
+
+    docs = []
+    for number in (1, 2):
+        blocks = [
+            OCRBlock(word, [[i * 20, j * 12], [i * 20 + 18, j * 12 + 10]], .95, "word",
+                     {"block_num": 1, "par_num": j, "line_num": 1, "word_num": i})
+            for j, line in enumerate(["Company Report", "Paid. Paid.", f"Page {number}"])
+            for i, word in enumerate(line.split())
+        ]
+        result = OCRResult(provider="test", raw_text=reading_text(blocks), blocks=blocks)
+        docs.append(Document(page_content=result.raw_text,
+                             metadata={**result.metadata(), "page_number": number}))
+    for page in NLPPreprocessingPipeline(NLPSettings()).process(docs, "ocr").pages:
+        assert [b.role for b in page.blocks] == [
+            "header", "header", None, None, "page_number", "page_number"
+        ]
+        assert all(not b.ambiguous for b in page.blocks)
+        assert page.blocks[2].end < page.blocks[3].start
+        assert page.sentences[1].block_ids == [page.blocks[3].block_id]

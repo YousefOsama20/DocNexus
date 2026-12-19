@@ -16,9 +16,14 @@ class WhitespaceNormalizer:
         source.edit("spaces", r"[\u00a0\u202f]", lambda _: " ")
         structured = set()
         if preserve_tables:
+            previous = None
             for line in regex.finditer(r"[^\n]+", source.text):
-                if regex.search(r"\t.*\t|\||\d {2,}| {2,}\d| {3,}\S.* {3,}\S", line[0]):
+                if regex.search(r"\S\t+\S|\||\d {2,}| {2,}\d| {3,}\S.* {3,}\S", line[0]):
                     structured.add(line.start())
+                columns = {m.end() for m in regex.finditer(r"(?<=\S) {2,}(?=\S)", line[0])}
+                if previous and previous[1] + 1 == line.start() and columns & previous[2]:
+                    structured.update((previous[0], line.start()))
+                previous = (line.start(), line.end(), columns)
         source.edit("whitespace", r"(?<=\S)(?:[ \t]{2,}|\t)",
                     lambda m: m[0] if m.string.rfind("\n", 0, m.start())+1 in structured else " ")
         if not paragraphs:

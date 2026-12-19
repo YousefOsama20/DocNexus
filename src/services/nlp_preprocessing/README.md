@@ -18,6 +18,20 @@ print(page.trace(invoice.start, invoice.end))
 print(result.model_dump_json(indent=2))
 ```
 
+## HTTP API
+
+Start `python main.py` from `src` and open [Swagger UI](http://localhost:5050/docs). Both POST routes return the [structured document](example.json) before chunking.
+
+| Method | Path | JSON body |
+| --- | --- | --- |
+| POST | `/api/v1/nlp/preprocess/{project_id}` | `{"file_id":"<file_id returned by upload>"}` |
+| POST | `/api/v1/nlp/preprocess-text` | `{"text":"Payment  Status: Not Paid\n\nINV-٢٠٢٦-۰۰۱","document_id":"sample"}` |
+| GET | `/api/v1/nlp/config` | None |
+
+Upload first through `POST /api/v1/data/upload/{project_id}` with multipart field `file`. Use the same project ID for preprocessing. Inline requests skip storage and default to document ID `inline`. Config returns switches, normalization form and confidence threshold, excluding custom expressions. Missing uploads return 404, invalid request fields return 422, and processing failures return 500.
+
+Responses include original document content and loader metadata. The application has no project authorization on these routes. Restrict access before exposing them outside a trusted environment.
+
 ## Integration and evidence
 
 `ProcessController.preprocess_file(file_id)` loads a stored file and returns a Pydantic `PreprocessedDocument`. The existing process endpoint splits normalized records and retains loader metadata. Use the controller method for full evidence. The HTTP chunk response omits the additional raw document and annotations.
@@ -40,5 +54,9 @@ Application callers use `Settings` from `helpers.config`. Standalone callers can
 LanguageDetector uses cached, seeded langdetect profiles for longer script samples and domain vocabulary for short labels. Scores are heuristic. A code of `und` means insufficient evidence and `mul` means multiple languages passed the threshold. Names, OCR noise and languages sharing a script can be misclassified. The script list is finite. Lingua's bundled models required a larger download that stalled during setup. fastText would require distributing a separate model. This comparison concerns deployment, not measured accuracy.
 
 Punctuation rules avoid loading spaCy pipelines. They handle common titles and internal punctuation but unusual abbreviations can split incorrectly. Unicode operations suffice for the requested Arabic processing without CAMeL Tools or display reshaping. Line joins, compound hyphens and repeated margins are heuristic. Review ambiguous layouts and unusual tables against raw text. Very large records require memory proportional to their character count.
+
+For word-level OCR, repeated words receive separate offsets when every token matches the provider sequence in order. Otherwise the mapper falls back to conservative text matching. Margin detection uses the provider's block, paragraph and line numbers to classify whole lines. Different provider paragraphs prevent cross-line joins.
+
+For unlabelled tables, tabs between values and repeated column positions on adjacent rows are layout cues. Set `metadata={"type": "table"}` for known tables to preserve irregular spacing. Candidate values include their labels when matched, for example `Invoice No. A-12`.
 
 Run `python -m pytest -q` from the repository root.

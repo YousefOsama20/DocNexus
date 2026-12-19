@@ -24,6 +24,10 @@ class LineReconstructor:
             if len(pair) > 1 and any(x.metadata for x in pair):
                 if len(pair) != 2:
                     return m[0]
+                if all(x.block_type == "word" for x in pair):
+                    layouts = [x.metadata.get("layout", {}) for x in pair]
+                    if any(layouts[0].get(k) != layouts[1].get(k) for k in ("block_num", "par_num")):
+                        return m[0]
                 a, b = [x.metadata.get("bounding_box") for x in pair]
                 if not a or not b:
                     return m[0]

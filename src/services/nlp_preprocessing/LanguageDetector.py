@@ -46,7 +46,7 @@ class LanguageDetector:
         scores = {}
         for code, vocabulary in self.words.items():
             hits = vocabulary & tokens
-            if hits:
+            if hits and (len(hits) > 1 or max(map(len, hits)) >= 3):
                 scores[code] = min(.99, .55 + .18 * len(hits) + .08 * (max(map(len, hits)) >= 5))
         for script in scripts:
             sample = " ".join(self.script_patterns[script].findall(" ".join(words[:2000]))[:500])

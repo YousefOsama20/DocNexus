@@ -3,7 +3,7 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from routes import base, data
+from routes import base, data, nlp
 
 
 logger = logging.getLogger("docnexus")
@@ -43,6 +43,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 app.include_router(base.base_router)
 app.include_router(data.data_router)
+app.include_router(nlp.nlp_router)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ class TextSegmenter:
         """Preserve internal punctuation, titles and common abbreviations."""
         result = []
         for m in regex.finditer(r"""[.!?؟。]+["'”)]*(?=\s|$)""", text, pos=start, endpos=end):
-            if regex.search(r"(?i)(?<!\S)(?:Mr|Mrs|Ms|Dr|Prof|Ltd|Inc|vs|etc|e\.g|i\.e|[A-Z]|د)\.$",
+            if regex.search(r"(?i)(?<!\S)(?:Mr|Mrs|Ms|Dr|Prof|Ltd|Inc|No|vs|etc|e\.g|i\.e|[A-Z]|د)\.$",
                             text[max(start, m.end()-12):m.end()]):
                 continue
             result.append((start, m.end()))
