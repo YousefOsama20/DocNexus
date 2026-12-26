@@ -4,9 +4,45 @@ import regex
 from models.schemas.PreprocessedDocument import Block
 
 
+def tabular_source_blocks(raw, metadata, prefix):
+    """Align cells to the exact text rendering used by the tabular parsers."""
+    kind = metadata.get("format")
+    if kind not in {"xlsx", "xls", "csv"} and metadata.get("type") != "table":
+        return []
+    rows = metadata.get("rows")
+    if rows is None:
+        return []
+    blocks = []
+    position = 0
+    rendered_rows = []
+    for row_index, row in enumerate(rows):
+        rendered_cells = []
+        for column_index, cell in enumerate(row):
+            if kind == "xlsx":
+                text = f"{cell['coordinate']}: {cell['value']}"
+                location = dict(cell)
+            else:
+                text = str(cell)
+                location = {"row": row_index, "column": column_index}
+            rendered_cells.append(text)
+            if text:
+                blocks.append(Block(
+                    block_id=f"{prefix}-cell{row_index}-{column_index}",
+                    block_type="cell", raw_text=text, start=position, end=position + len(text),
+                    metadata=location,
+                ))
+            position += len(text) + 3
+        rendered_rows.append(" | ".join(rendered_cells))
+        position += 1 - (3 if row else 0)
+    # Only expose precise offsets when the complete parser rendering agrees.
+    return blocks if "\n".join(rendered_rows) == raw else []
+
+
 def source_blocks(raw: str, metadata: dict[str, Any], prefix: str) -> list[Block]:
     """Align native and OCR evidence without reordering loader text."""
-    blocks = []
+    blocks = tabular_source_blocks(raw, metadata, prefix)
+    if blocks:
+        return blocks
     # Tesseract emits words in provider order. Only use positional matching
     # when the complete token sequence agrees with the loader record.
     words = metadata.get("ocr_blocks", [])
@@ -51,6 +87,9 @@ def source_blocks(raw: str, metadata: dict[str, Any], prefix: str) -> list[Block
                 continue
             blocks.append(Block(
                 block_id=f"{prefix}-line{m.start()}", block_type=metadata.get("type", "line"),
-                raw_text=m[0], start=m.start(), end=m.end(), metadata={},
+                raw_text=m[0], start=m.start(), end=m.end(),
+                metadata={key: metadata[key] for key in (
+                    "source", "format", "page_number", "slide_number", "sheet_name", "index",
+                ) if key in metadata},
             ))
     return sorted(blocks, key=lambda b: b.start)

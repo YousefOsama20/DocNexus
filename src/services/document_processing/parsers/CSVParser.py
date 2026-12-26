@@ -19,7 +19,7 @@ def load_csv(file_path: str) -> list[Document]:
         csv.Error: If the CSV reader rejects the input.
     """
     with open(file_path, encoding="utf-8-sig", newline="") as file:
-        rows = list(csv.reader(file))
+        rows = list(csv.reader(file, strict=True))
 
     return [
         Document(

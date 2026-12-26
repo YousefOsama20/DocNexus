@@ -9,6 +9,22 @@ from .NLPSettings import NLPSettings
 
 class Settings(BaseSettings, NLPSettings):
 
+    """Load validated application settings from environment sources.
+
+    Attributes:
+            APP_NAME: Application name.
+            APP_VERSION: Application version.
+            FILE_ALLOWED_TYPES: Accepted upload MIME types, with legacy alias
+            support.
+            FILE_MAX_SIZE: Maximum upload size in megabytes.
+            FILE_DEFAULT_CHUNK_SIZE: Upload stream read size in bytes.
+            PROCESSING_ASYNC: Whether jobs use Celery dispatch.
+
+    Notes:
+            Image, PDF, OCR, and inherited NLP settings control preprocessing
+            and recognition. The environment file is resolved relative to the
+            source directory.
+    """
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[1] / ".env",
     )
@@ -19,8 +35,10 @@ class Settings(BaseSettings, NLPSettings):
     FILE_ALLOWED_TYPES: list = Field(
         validation_alias=AliasChoices("FILE_ALLOWED_TYPES", "FILE_UPLOAD_TYPES"),
     )
-    FILE_MAX_SIZE: int
-    FILE_DEFAULT_CHUNK_SIZE: int
+    FILE_MAX_SIZE: int = Field(gt=0)
+    FILE_DEFAULT_CHUNK_SIZE: int = Field(gt=0)
+
+    PROCESSING_ASYNC: bool = False
 
     IMAGE_PREPROCESSING_ENABLED: bool = True
     IMAGE_MAX_PIXELS: int = Field(default=20_000_000, gt=0)

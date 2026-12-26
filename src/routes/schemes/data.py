@@ -1,4 +1,5 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
+from .nlp import StorageName
 from typing import Optional
 
 class ProcessRequest(BaseModel):
@@ -11,7 +12,21 @@ class ProcessRequest(BaseModel):
         do_reset: Optional reset field, defaulting to zero. Currently unused by the
             endpoint.
     """
-    file_id: str
-    chunk_size: Optional[int] = 100
-    overlap_size: Optional[int] = 20
+    file_id: StorageName
+    chunk_size: int = Field(default=100, gt=0)
+    overlap_size: int = Field(default=20, ge=0)
     do_reset: Optional[int] = 0
+
+    @model_validator(mode='after')
+    def check_overlap(self):
+        """Validate that chunk overlap is strictly smaller than chunk size.
+
+        Returns:
+                The validated request instance.
+
+        Raises:
+                ValueError: If overlap is greater than or equal to chunk size.
+        """
+        if self.overlap_size >= self.chunk_size:
+            raise ValueError('Overlap must be smaller than chunk size')
+        return self

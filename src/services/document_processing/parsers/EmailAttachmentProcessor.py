@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from langchain_core.documents import Document
 
 from ..ParserFactory import get_parser
+from ..UploadValidation import validate_payload
 from .EmailParser import open_eml, open_msg
 
 
@@ -103,6 +104,7 @@ def _load_email(
                         continue
 
                     path.write_bytes(data)
+                    validate_payload(path, attachment.content_type)
                     if extension in {".eml", ".msg"}:
                         parsed = _load_email(str(path), attachment_id, validate_file)
                         linked = parsed[:1]

@@ -1,3 +1,4 @@
+from ..Tables import word_table
 from docx import Document as WordDocument
 from docx.text.paragraph import Paragraph
 from docx.table import Table
@@ -55,7 +56,8 @@ def load_word(file_path: str)-> list[Document]:
                         "format": "docx",
                         "type": "table",
                         "index": index,
-                        "rows": rows
+                        "rows": rows,
+                        "extracted_tables": [word_table(item).model_dump(mode="json")]
                     }
                 )
             )

@@ -73,9 +73,16 @@ def _recognize(image, language, version, device, textline_orientation):
     model = _model(language, version, device, textline_orientation)
     blocks = []
     for page in model.predict(image):
-        for value, score, polygon in zip(page["rec_texts"], page["rec_scores"], page["rec_polys"]):
+        angles = page.get("textline_orientation_angles")
+        aligned_angles = angles is not None and len(angles) == len(page["rec_texts"])
+        for index, (value, score, polygon) in enumerate(zip(
+            page["rec_texts"], page["rec_scores"], page["rec_polys"],
+        )):
             if value.strip():
-                blocks.append(OCRBlock(value.strip(), polygon.tolist(), float(score), "line"))
+                layout = {}
+                if aligned_angles and int(angles[index]) in {0, 1}:
+                    layout["textline_orientation"] = int(angles[index])
+                blocks.append(OCRBlock(value.strip(), polygon.tolist(), float(score), "line", layout))
     return blocks
 
 

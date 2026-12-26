@@ -61,6 +61,9 @@ class DataController(BaseController):
         if content_type not in self.app_settings.FILE_ALLOWED_TYPES:
             return False, ResponseSignal.FILE_TYPE_NOT_SUPPORTED.value
 
+        if size is not None and size <= 0:
+            return False, ResponseSignal.FILE_EMPTY.value
+
         if size is not None and size > self.app_settings.FILE_MAX_SIZE * self.size_scale:
             return False, ResponseSignal.FILE_SIZE_EXCEEDED.value
 

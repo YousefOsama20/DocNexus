@@ -1,6 +1,4 @@
-from bisect import bisect_right
 from collections.abc import Callable
-from itertools import accumulate
 import regex
 
 from models.schemas.PreprocessedDocument import Block, Mapping
@@ -17,8 +15,6 @@ class EvidenceMapper:
         self.raw_length = len(text)
         self.origins = [(i, i + 1, False) for i in range(len(text))]
         self.operations: list[str] = []
-        self._blocks: list[Block] | None = None
-        self._ends: list[int] = []
 
     def edit(self, name: str, pattern: str, transform: Callable[[regex.Match], str]) -> None:
         """Apply nonoverlapping replacements without diffing repeated strings."""
@@ -61,18 +57,15 @@ class EvidenceMapper:
         return runs
 
     def contributors(self, blocks: list[Block], start: int, end: int) -> list[Block]:
-        """Search sorted blocks using prefix maxima for overlapping evidence."""
-        if blocks is not self._blocks:
-            self._blocks = blocks
-            self._ends = list(accumulate((x.end for x in blocks), max))
-        a, b = self.origins[start][0], self.origins[end-1][1]
-        result = []
-        for i in range(bisect_right(self._ends, a), len(blocks)):
-            if blocks[i].start >= b:
-                break
-            if blocks[i].end > a:
-                result.append(blocks[i])
-        return result
+        """Resolve overlapping evidence from the current block values."""
+        if not 0 <= start < end <= len(self.origins):
+            raise ValueError("Invalid normalized interval")
+        a, b = self.origins[start][0], self.origins[end - 1][1]
+        return sorted(
+            (block for block in blocks if block.start < b and block.end > a
+             and block.start < block.end),
+            key=lambda block: block.start,
+        )
 
     def references(self, blocks: list[Block], start: int, end: int) -> list[str]:
         """Resolve all contributing blocks including uncertain candidates."""

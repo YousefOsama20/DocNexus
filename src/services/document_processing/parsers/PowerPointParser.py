@@ -1,3 +1,4 @@
+from ..Tables import ppt_table
 from langchain_core.documents import Document
 from pptx import Presentation
 from pptx.shapes.group import GroupShape
@@ -37,11 +38,13 @@ def load_pptx(file_path: str) -> list[Document]:
     for index, slide in enumerate(presentation.slides, start=1):
         texts = []
         tables = []
+        extracted_tables = []
         for shape in _slide_shapes(slide.shapes):
             if shape.has_text_frame:
                 texts.append(shape.text)
             if shape.has_table:
                 rows = [[cell.text for cell in row.cells] for row in shape.table.rows]
+                extracted_tables.append(ppt_table(shape.table, len(tables)).model_dump(mode='json'))
                 tables.append(rows)
                 texts.extend(" | ".join(row) for row in rows)
 
@@ -53,6 +56,7 @@ def load_pptx(file_path: str) -> list[Document]:
                     "format": "pptx",
                     "slide_number": index,
                     "tables": tables,
+                    "extracted_tables": extracted_tables,
                 },
             )
         )

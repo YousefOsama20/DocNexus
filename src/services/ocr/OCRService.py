@@ -14,52 +14,74 @@ from .providers.TesseractProvider import TesseractProvider
 logger = logging.getLogger(f"docnexus.{__name__}")
 
 
-def reading_text(blocks):
-    """Assemble OCR blocks into lines in estimated reading order.
+def orientation_for_reading(blocks):
+    """Infer page rotation from consistent Paddle text-line orientation evidence."""
+    votes = []
+    for block in blocks:
+        label = block.layout.get("textline_orientation")
+        if label not in {0, 1}:
+            continue
+        x0, y0, x1, y1 = block.bounding_box
+        vertical = y1 - y0 > 1.5 * (x1 - x0)
+        votes.append((90 if label == 0 else 270) if vertical else (180 if label else 0))
+    if len(votes) < 2 or len(votes) < 0.8 * len(blocks):
+        return 0
+    winner = max(set(votes), key=votes.count)
+    return winner if votes.count(winner) >= 0.8 * len(votes) else 0
 
-    Group word-level blocks by provider line identifiers, preserving input order within
-    each line. Group other blocks by vertical overlap and order each row using its
-    dominant Unicode text direction.
 
-    Args:
-        blocks: Sequence of OCR blocks. Word-level input must contain block_num,
-            par_num, and line_num layout keys.
+def reading_box(block, orientation):
+    """Rotate only the sorting geometry and preserve source evidence polygons."""
+    x0, y0, x1, y1 = block.bounding_box
+    if orientation == 90:
+        return [y0, -x1, y1, -x0]
+    if orientation == 270:
+        return [-y1, x0, -y0, x1]
+    if orientation == 180:
+        return [-x1, -y1, -x0, -y0]
+    return [x0, y0, x1, y1]
 
-    Returns:
-        Newline-separated lines, or an empty string when there are no blocks.
 
-    Raises:
-        KeyError: If a word block is missing a required layout identifier.
-    """
+def reading_rows(blocks):
+    """Group evidence in recognition-image reading order."""
     if not blocks:
-        return ""
+        return []
+    if all("reading_line" in block.layout for block in blocks):
+        rows = defaultdict(list)
+        for block in sorted(blocks, key=lambda item: item.layout["reading_index"]):
+            rows[block.layout["reading_line"]].append(block)
+        return list(rows.values())
     if blocks[0].level == "word":
         lines = defaultdict(list)
         for block in blocks:
             key = tuple(block.layout[field] for field in ("block_num", "par_num", "line_num"))
-            lines[key].append(block.text)
-        return "\n".join(" ".join(words) for words in lines.values())
-
+            lines[key].append(block)
+        return list(lines.values())
+    orientation = orientation_for_reading(blocks)
+    boxes = {id(block): reading_box(block, orientation) for block in blocks}
     rows = []
-    for block in sorted(blocks, key=lambda item: item.bounding_box[1]):
-        _, top, _, bottom = block.bounding_box
+    for block in sorted(blocks, key=lambda item: boxes[id(item)][1]):
+        _, top, _, bottom = boxes[id(block)]
         if rows:
-            _, row_top, _, row_bottom = rows[-1][0].bounding_box
+            _, row_top, _, row_bottom = boxes[id(rows[-1][0])]
             overlap = min(bottom, row_bottom) - max(top, row_top)
             if overlap > 0.5 * min(bottom - top, row_bottom - row_top):
                 rows[-1].append(block)
                 continue
         rows.append([block])
-    lines = []
     for row in rows:
         directions = [
             bidirectional(char) for block in row for char in block.text
             if bidirectional(char) in {"L", "R", "AL"}
         ]
         rtl = sum(direction != "L" for direction in directions) > len(directions) / 2
-        ordered = sorted(row, key=lambda block: block.bounding_box[0], reverse=rtl)
-        lines.append(" ".join(block.text for block in ordered))
-    return "\n".join(lines)
+        row.sort(key=lambda block: boxes[id(block)][0], reverse=rtl)
+    return rows
+
+
+def reading_text(blocks):
+    """Assemble OCR blocks into lines using recorded or estimated reading order."""
+    return "\n".join(" ".join(block.text for block in row) for row in reading_rows(blocks))
 
 
 class OCRService:
@@ -135,6 +157,13 @@ class OCRService:
                 logger.warning("OCR provider failed provider=%s error=%s", provider_name, type(error).__name__)
                 result.attempts.append({"provider": provider_name, "error": type(error).__name__})
                 continue
+            # Determine reading order before mapping polygons back onto rotated pages.
+            rows = reading_rows(blocks)
+            blocks = []
+            for line, row in enumerate(rows):
+                for block in row:
+                    block.layout.update(reading_line=line, reading_index=len(blocks))
+                    blocks.append(block)
             for block in blocks:
                 if not use_original:
                     block.polygon = processed.mapper.to_original(block.polygon)

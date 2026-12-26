@@ -1,4 +1,6 @@
 import logging
+
+from ..Tables import pdf_tables
 import math
 import unicodedata
 from threading import Lock
@@ -126,6 +128,8 @@ def load_pdf(file_path: str) -> list[Document]:
     documents = []
     attempted_pages = 0
     with _pdf_lock, pymupdf.open(file_path) as pdf:
+        if pdf.needs_pass:
+            raise ValueError('Password protected PDF')
         for page_number, page in enumerate(pdf, start=1):
             logger.debug("Reading PDF page=%d pages=%d", page_number, len(pdf))
             text = page.get_text("text", sort=True)
@@ -143,6 +147,8 @@ def load_pdf(file_path: str) -> list[Document]:
                 "width": page.rect.width,
                 "height": page.rect.height,
                 "text_blocks": blocks,
+                "extracted_tables": pdf_tables(page) if text.strip() else [],
+                "table_coordinate_space": "unrotated_pdf_points",
                 "document_metadata": pdf.metadata,
                 "needs_ocr_review": needs_ocr,
             }

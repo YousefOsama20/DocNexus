@@ -1,3 +1,0 @@
-﻿Invoice 1024
-Qty 2
-Total 250 USD

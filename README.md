@@ -23,3 +23,49 @@ From `src`, run `python -m services.ocr.evaluate manifest.json --provider tesser
 ```
 
 The command emits one JSON record per image, provider, and preprocessing variant with CER, WER and OCR latency. The optional PNG overlays number the recognized regions in each variant's pixel coordinates. Use separate labeled samples to tune thresholds and to measure final accuracy.
+
+
+## Ingestion and processing jobs
+
+Uploads now validate the actual payload and declared format before committing it to project storage. Empty, damaged, mismatched and password-protected files return HTTP 400 with a validation signal. Password-protected documents must be unlocked before uploading. SHA-256 duplicate detection is scoped to the project. The upload response includes the existing `file_id`, the SHA-256 digest, and a `duplicate` flag. Use `GET /api/v1/data/documents/{project_id}/{file_id}` for persisted metadata for new uploads.
+
+The synchronous `POST /api/v1/data/process/{project_id}` still returns document chunks. The job API returns structured NLP evidence, table metadata and chunks in a persistent processing result.
+
+- `POST /api/v1/data/jobs/{project_id}` with `{"file_id":"...","chunk_size":100,"overlap_size":20}` creates or retrieves an idempotent job.
+- `GET /api/v1/data/jobs/{project_id}/{job_id}` reads its status, attempt count, most recent completed checkpoint and result.
+- `POST /api/v1/data/jobs/{project_id}/{job_id}/retry` retries failures and can resume a job interrupted by worker loss.
+
+The project-local SQLite databases retain the document catalog, job state and intermediate artifacts. Processing checkpoints are committed independently after parsing and NLP preprocessing. Job identity uses the file digest, configuration and chunk options. Job execution uses an OS-backed lock on shared project storage.
+
+Processing jobs run synchronously by default. To run with Celery and Redis, install `src/requirements.txt`, start a Redis service, and set the same project storage and environment for the API and worker. From `src`, set `PROCESSING_ASYNC=True` and `DOCNEXUS_REDIS_URL=redis://localhost:6379/0` in the process environment, then run:
+
+```powershell
+python -m celery -A services.document_processing.Worker:app worker --pool=solo --loglevel=INFO
+```
+
+## Unified tables
+
+Parsed records expose `metadata.extracted_tables` with table dimensions and zero-based cell positions, values, row and column spans, and optional Excel formula, coordinate and PDF bounding box. Record-level source, page, worksheet or slide metadata identifies the original location. Existing parser-specific row metadata is also retained. Digital PDF tables use PyMuPDF's ruled-table detector. Image-only table reconstruction and cross-page table merging are outside this implementation.
+
+Evaluate cell extraction against labeled documents with `python -m services.document_processing.evaluate_tables manifest.json` from `src`. Each manifest entry specifies a file and its tables, with the zero-based parser record index and an expected table schema.
+
+```json
+[
+  {
+    "file": "invoice.csv",
+    "tables": [
+      {
+        "record": 0,
+        "table": {
+          "table_index": 0,
+          "row_count": 1,
+          "column_count": 1,
+          "cells": [{"row": 0, "column": 0, "value": "Invoice"}]
+        }
+      }
+    ]
+  }
+]
+```
+
+The evaluator reports exact cell precision, recall and F1 including cell location and spans. The labeled OCR preprocessing benchmark can be repeated from the project root with `python notebooks/benchmark_phase2.py` using cached Paddle models. See the generated [benchmark measurements](notebooks/phase2_preprocessing_metrics.csv). Real business documents with verified transcriptions are still needed to establish production accuracy.

@@ -30,13 +30,14 @@ class ProjectController(BaseController):
             The identifier is joined directly to the storage root. Callers are
             responsible for any path or authorization checks.
         """
+        if not project_id or project_id in {'.', '..'} or any(c in project_id for c in '/\\:'):
+            raise ValueError("Invalid project identifier")
         project_dir = os.path.join(
             self.files_dir,
             project_id
         )
 
-        if not os.path.exists(project_dir):
-            os.makedirs(project_dir)
+        os.makedirs(project_dir, exist_ok=True)
 
         return project_dir
 

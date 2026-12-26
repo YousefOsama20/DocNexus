@@ -68,7 +68,7 @@ class ProcessController(BaseController):
             For a supported suffix, the returned parser can still point to a missing
             file.
         """
-        if not file_id or os.path.basename(file_id) != file_id:
+        if not file_id or file_id in {'.', '..'} or any(c in file_id for c in '/\\:'):
             return None
 
         extension = self.get_file_extension(file_id=file_id)
@@ -160,7 +160,7 @@ class ProcessController(BaseController):
         return chunks
 
     def process_file_content(self, file_content: list, file_id: str,
-                            chunk_size: int=100, overlap_size: int=20):
+                            chunk_size: int=100, overlap_size: int=20, preprocessed=None):
 
         """Split document text and preserve metadata-only records with a format.
 
@@ -183,7 +183,7 @@ class ProcessController(BaseController):
         )
 
         if self.app_settings.NLP_PREPROCESSING_ENABLED:
-            result = NLPPreprocessingPipeline(self.app_settings).process(file_content, file_id)
+            result = preprocessed or NLPPreprocessingPipeline(self.app_settings).process(file_content, file_id)
             file_content = [
                 Document(page_content=page.normalized_text, metadata=page.metadata)
                 for page in result.pages

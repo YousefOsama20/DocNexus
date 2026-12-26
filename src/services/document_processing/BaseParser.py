@@ -1,4 +1,6 @@
 import logging
+
+from .Tables import add_tables
 from collections.abc import Callable
 
 from langchain_core.documents import Document
@@ -34,6 +36,8 @@ class FileParser:
             Loader exceptions propagate to the caller.
         """
         documents = self.loader(self.file_path)
+        for document in documents:
+            add_tables(document)
         logger.debug(
             "Parser completed parser=%s documents=%d",
             getattr(self.loader, "__name__", type(self.loader).__name__),
