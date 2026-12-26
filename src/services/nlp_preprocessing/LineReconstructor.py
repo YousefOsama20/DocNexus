@@ -9,9 +9,25 @@ class LineReconstructor:
 
     @staticmethod
     def apply(source: EvidenceMapper, blocks: list[Block]) -> None:
-        """Require aligned adjacent boxes for joins across source blocks."""
+        """Join likely prose wraps in place while respecting layout boundaries.
+
+        Args:
+            source: Evidence mapper holding the current text.
+            blocks: Source blocks with raw offsets and optional layout metadata.
+
+        Notes:
+            Keep paragraph breaks, structured rows and ambiguous boundaries. Across
+            blocks with metadata, require compatible layout and aligned bounding boxes.
+        """
         def join(m: regex.Match) -> str:
-            """Choose the separator for one candidate wrap."""
+            """Choose a replacement for a candidate line break.
+
+            Args:
+                m: Match covering the newline and any preceding hyphen.
+
+            Returns:
+                Original break, a space, a retained hyphen or an empty string.
+            """
             left = m.string[m.string.rfind("\n", 0, m.start())+1:m.start()]
             stop = m.string.find("\n", m.end())
             right = m.string[m.end():stop if stop >= 0 else None]

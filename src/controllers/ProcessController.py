@@ -27,13 +27,15 @@ class ProcessController(BaseController):
         project_path: Storage directory for the selected project.
     """
     def __init__(self, project_id: str):
-        """Load application settings and resolve the project directory.
+        """Initialize processing for a project, creating its directory if needed.
 
         Args:
-            project_id: Identifier used to select the upload directory.
+            project_id: Project storage name.
 
         Raises:
-            OSError: If the project directory cannot be created.
+            ValueError: If the project name is invalid.
+            OSError: If the directory cannot be created.
+            ValidationError: If application settings are invalid.
         """
         super().__init__()
 
@@ -52,21 +54,18 @@ class ProcessController(BaseController):
         return os.path.splitext(file_id)[-1]
 
     def get_file_loader(self, file_id: str):
-        """Select a parser for a bare file identifier within the project.
-
-        Search the format group directory, the original extension directory, and then
-        the project root.
+        """Locate a parser for a bare file identifier within the project.
 
         Args:
-            file_id: Identifier expected to match its own basename.
+            file_id: Filename without separators or colons.
 
         Returns:
-            A parser bound to the selected path, or None for a rejected identifier or
+            Parser bound to the selected path, or None for an invalid identifier or
             unsupported suffix.
 
         Notes:
-            For a supported suffix, the returned parser can still point to a missing
-            file.
+            Search the format group, the original extension directory and then the
+            project root. A supported suffix can yield a parser for a missing file.
         """
         if not file_id or file_id in {'.', '..'} or any(c in file_id for c in '/\\:'):
             return None
@@ -84,17 +83,21 @@ class ProcessController(BaseController):
 
     def get_file_content(self, file_id: str):
 
-        """Load documents and process nested email attachments when applicable.
+        """Load records and recursively process supported email attachments.
 
         Args:
-            file_id: Stored file identifier within the project.
+            file_id: Stored filename within the current project.
 
         Returns:
-            A list of documents, including email attachment records when applicable. An
-            unrecognized file identifier yields an empty list.
+            Loader records including parsed attachments, or an empty list for an invalid
+            name or unsupported suffix.
 
         Raises:
-            OSError: If a selected file cannot be opened.
+            OSError: If the selected file cannot be opened.
+            ValueError: If the selected parser rejects the input.
+
+        Notes:
+            Format-specific parser errors propagate to the caller.
         """
         loader = self.get_file_loader(file_id=file_id)
         if loader is None:
@@ -109,27 +112,39 @@ class ProcessController(BaseController):
         return loader.load()
 
     def preprocess_file(self, file_id: str) -> PreprocessedDocument:
-        """Return structured evidence before chunking."""
+        """Load and annotate a file before chunking.
+
+        Args:
+            file_id: Stored filename within the selected project.
+
+        Returns:
+            Preprocessed document with one page per loader record.
+
+        Raises:
+            OSError: If the selected file cannot be opened.
+            ValueError: If a parser rejects the input.
+            TimeoutError: If a pattern exceeds its search limit.
+        """
         return NLPPreprocessingPipeline(self.app_settings).process(self.get_file_content(file_id), file_id)
 
     def process_file(self, file_id: str, chunk_size: int = 100, overlap_size: int = 20):
-        """Load and split an uploaded file while logging processing outcomes.
+        """Load an upload, split its records and log the outcome.
 
         Args:
-            file_id: Stored file identifier within the project.
+            file_id: Stored filename within the project.
             chunk_size: Target chunk length in characters.
-            overlap_size: Target number of overlapping characters in adjacent chunks.
+            overlap_size: Target overlap in characters.
 
         Returns:
-            The resulting document chunks, or an empty list when no records are
-            produced.
+            Document chunks or an empty list when no records are produced.
 
         Raises:
-            ValueError: If the text splitter rejects the chunk configuration.
-            OSError: If the underlying document cannot be opened.
+            ValueError: If a parser or the splitter rejects its input.
+            OSError: If the source cannot be opened.
+            TimeoutError: If an enabled pattern exceeds its search limit.
 
         Notes:
-            Parsing and splitting errors are logged and propagated.
+            Log and propagate processing failures.
         """
         logger.info("Processing started project_id=%r file_id=%r", self.project_id, file_id)
         try:
@@ -162,19 +177,27 @@ class ProcessController(BaseController):
     def process_file_content(self, file_content: list, file_id: str,
                             chunk_size: int=100, overlap_size: int=20, preprocessed=None):
 
-        """Split document text and preserve metadata-only records with a format.
+        """Split records into chunks and retain formatted metadata-only records.
 
         Args:
-            file_content: Loaded documents to split in their existing order.
+            file_content: Loaded documents in source order.
             file_id: Source identifier for preprocessing.
-            chunk_size: Target chunk length in characters.
-            overlap_size: Target number of overlapping characters in adjacent chunks.
+            chunk_size: Target length in characters.
+            overlap_size: Character overlap smaller than the chunk size for API
+                requests.
+            preprocessed: Optional existing preprocessing result to reuse when NLP is
+                enabled.
 
         Returns:
-            A flat list of chunks and any retained metadata-only documents.
+            Flat list of document chunks and retained metadata-only records.
 
         Raises:
-            ValueError: If the text splitter rejects the chunk configuration.
+            ValueError: If the splitter rejects the chunk configuration.
+            TimeoutError: If an enabled pattern exceeds its search limit.
+
+        Notes:
+            Use normalized text when preprocessing is enabled and the original records
+            otherwise.
         """
         text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=chunk_size,

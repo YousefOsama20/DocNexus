@@ -9,7 +9,14 @@ from models.schemas.PreprocessedDocument import Language
 
 @lru_cache(maxsize=1)
 def language_profiles() -> DetectorFactory:
-    """Load bundled character profiles once with a reproducible local seed."""
+    """Cache the bundled language profiles with a deterministic seed.
+
+    Returns:
+        Detector factory seeded with zero.
+
+    Raises:
+        LangDetectException: If the profiles cannot be loaded.
+    """
     factory = DetectorFactory()
     factory.load_profile(PROFILES_DIRECTORY)
     factory.seed = 0
@@ -17,7 +24,13 @@ def language_profiles() -> DetectorFactory:
 
 
 class LanguageDetector:
-    """Score domain vocabulary independently for each supported language."""
+    """Combine vocabulary matches and script-specific language profiles.
+
+    Attributes:
+        threshold: Minimum score for accepting a language.
+        words: Vocabulary sets by language code.
+        script_patterns: Compiled Unicode script matchers.
+    """
 
     vocabulary = {
         "en": "the and is are this that for to of in on with a an from not paid payment status invoice total amount balance due order number date price tax customer address hello world english document text please purchase receipt bank account business",
@@ -32,13 +45,32 @@ class LanguageDetector:
     script_patterns = {s: regex.compile(rf"\p{{sc={s}}}+") for s in scripts}
 
     def __init__(self, threshold: float = .7) -> None:
-        """Set the minimum accepted heuristic score."""
+        """Set the minimum accepted language score.
+
+        Args:
+            threshold: Inclusive cutoff between zero and one.
+
+        Raises:
+            ValueError: If the cutoff is outside the unit interval.
+        """
         if not 0 <= threshold <= 1:
             raise ValueError("Invalid confidence threshold")
         self.threshold = threshold
 
     def detect(self, text: str) -> Language:
-        """Report independent script evidence even for unknown languages."""
+        """Score languages and identify writing systems independently.
+
+        Args:
+            text: Text to inspect in logical order.
+
+        Returns:
+            Language code, per-language scores and observed scripts.
+
+        Notes:
+            Combine vocabulary hits with the strongest profile match for each
+            sufficiently long script sample. Report mul for multiple accepted languages
+            and und for none. Skip profile predictions that fail.
+        """
         words = regex.findall(r"\p{L}+", regex.sub(r"\p{M}|ـ", "", text.casefold()))
         tokens = set(words)
         letters = "".join(tokens)

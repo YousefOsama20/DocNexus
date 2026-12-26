@@ -16,7 +16,11 @@ async def welcome(app_settings: Settings = Depends(get_settings)):
         app_settings: Settings injected by FastAPI.
 
     Returns:
-        A dictionary with the application name and version.
+        Dictionary with the application name and version.
+
+    Notes:
+        The API uses project identifiers for storage scoping. These routes have no
+        authentication or project authorization dependency.
     """
     app_name = app_settings.APP_NAME
     app_version = app_settings.APP_VERSION

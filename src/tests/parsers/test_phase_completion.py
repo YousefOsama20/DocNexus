@@ -12,13 +12,13 @@ def upload(client, name, contents, mime="text/plain"):
     """Submit an upload to the demo project in the test API.
 
     Args:
-            client: Test API client.
-            name: Uploaded filename.
-            contents: File payload.
-            mime: Declared content type.
+        client: Test API client.
+        name: Uploaded filename.
+        contents: File payload.
+        mime: Declared content type.
 
     Returns:
-            The test client response.
+        The test client response.
     """
     return client.post("/api/v1/data/upload/demo", files={"file": (name, contents, mime)})
 
@@ -27,7 +27,7 @@ def test_validation_and_duplicate_metadata(api_client):
     """Verify upload rejection signals, digest deduplication, and stored metadata.
 
     Args:
-            api_client: Configured test API client.
+        api_client: Configured test API client.
     """
     assert upload(api_client, "empty.txt", b"").json()["signal"] == "file_empty"
     assert upload(api_client, "bad.pdf", b"%PDF-1.7 broken", "application/pdf").json()["signal"] == "file_corrupted"
@@ -48,8 +48,8 @@ def test_password_protected_pdf(api_client, tmp_path):
     """Verify that encrypted PDFs are rejected with the password-protected signal.
 
     Args:
-            api_client: Configured test API client.
-            tmp_path: Temporary directory for the encrypted PDF.
+        api_client: Configured test API client.
+        tmp_path: Temporary directory for the encrypted PDF.
     """
     path = tmp_path / "locked.pdf"
     with pymupdf.open() as pdf:
@@ -78,11 +78,10 @@ def test_evidence_intervals_and_mutation():
 
 
 def test_word_merge_and_digital_pdf_tables(tmp_path):
-    """Verify merged Word cells and native-coordinate table extraction from a
-        rotated PDF.
+    """Verify merged Word cells and native table coordinates in a rotated PDF.
 
     Args:
-            tmp_path: Temporary directory for generated documents.
+        tmp_path: Temporary directory for both documents.
     """
     file = tmp_path / "merged.docx"
     doc = Document()
@@ -110,12 +109,11 @@ def test_word_merge_and_digital_pdf_tables(tmp_path):
 
 
 def test_job_idempotency_and_checkpoint_retry(api_client, monkeypatch):
-    """Verify checkpoint recovery and idempotent job identity after a simulated
-        failure.
+    """Verify job identity and checkpoint recovery after a chunking failure.
 
     Args:
-            api_client: Configured test API client.
-            monkeypatch: Fixture for replacing the chunking method.
+        api_client: Test API client with temporary project storage.
+        monkeypatch: Fixture for replacing and restoring the chunking method.
     """
     from controllers.ProcessController import ProcessController
 
@@ -124,14 +122,14 @@ def test_job_idempotency_and_checkpoint_retry(api_client, monkeypatch):
     original = ProcessController.process_file_content
 
     def fail(*args, **kwargs):
-        """Simulate a processing failure.
+        """Simulate a chunking failure during job execution.
 
         Args:
-                *args: Positional arguments accepted by the replacement.
-                **kwargs: Keyword arguments accepted by the replacement.
+            *args: Positional arguments ignored by the stub.
+            **kwargs: Keyword arguments ignored by the stub.
 
         Raises:
-                RuntimeError: Always, to exercise job recovery.
+            RuntimeError: Always, to exercise job recovery.
         """
         raise RuntimeError("simulated failure")
 
@@ -154,8 +152,8 @@ def test_ocr_reading_order_survives_coordinate_mapping(api_client, monkeypatch):
     """Verify recognition reading order survives coordinate transformation.
 
     Args:
-            api_client: Configured API fixture supplying settings.
-            monkeypatch: Fixture for replacing OCR inference.
+        api_client: Configured API fixture supplying settings.
+        monkeypatch: Fixture for replacing OCR inference.
     """
     import numpy as np
     from models.schemas.OCRBlock import OCRBlock
@@ -167,11 +165,11 @@ def test_ocr_reading_order_survives_coordinate_mapping(api_client, monkeypatch):
         """Return deterministic recognition blocks for the test.
 
         Args:
-                image: Input image supplied by the OCR service.
-                language: Requested recognition language.
+            image: Input image supplied by the OCR service.
+            language: Requested recognition language.
 
         Returns:
-                Two synthetic line-level OCR blocks.
+            Two synthetic line-level OCR blocks.
         """
         return [
             OCRBlock("First", [[10, 10], [50, 10], [50, 20], [10, 20]], .99, "line"),
@@ -200,11 +198,11 @@ def test_table_metric_counts_incorrect_spans():
 
 
 def test_celery_task_uses_persistent_job(api_client, monkeypatch):
-    """Verify repeated Celery task execution reuses the completed persistent job.
+    """Verify repeated Celery task execution reuses the completed job.
 
     Args:
-            api_client: Configured test API client.
-            monkeypatch: Available pytest patching fixture.
+        api_client: Test API client with temporary project storage.
+        monkeypatch: Pytest patching fixture unused by this test.
     """
     pytest.importorskip("celery")
     from services.document_processing.Worker import process_job
@@ -228,8 +226,8 @@ def test_paddle_vertical_reading_order(orientation, positions):
     """Verify vertical OCR reading order for both textline orientations.
 
     Args:
-            orientation: Predicted textline orientation.
-            positions: Horizontal line positions in expected reading order.
+        orientation: Predicted textline orientation.
+        positions: Horizontal line positions in expected reading order.
     """
     from models.schemas.OCRBlock import OCRBlock
     from services.ocr.OCRService import reading_text
@@ -255,10 +253,10 @@ def test_structured_evidence_for_binary_parsers(api_client, request, fixture_nam
     """Verify source metadata and evidence offsets for binary document formats.
 
     Args:
-            api_client: Configured test API client.
-            request: Pytest fixture lookup request.
-            fixture_name: Name of the document fixture.
-            mime: Declared content type.
+        api_client: Configured test API client.
+        request: Pytest fixture lookup request.
+        fixture_name: Name of the document fixture.
+        mime: Declared content type.
     """
     path = request.getfixturevalue(fixture_name)
     file_id = upload(api_client, path.name, path.read_bytes(), mime).json()["file_id"]
@@ -287,10 +285,10 @@ def test_structured_evidence_for_text_parsers(api_client, name, content, mime):
     """Verify source metadata and exact evidence offsets for textual formats.
 
     Args:
-            api_client: Configured test API client.
-            name: Uploaded filename.
-            content: File payload.
-            mime: Declared content type.
+        api_client: Configured test API client.
+        name: Uploaded filename.
+        content: File payload.
+        mime: Declared content type.
     """
     file_id = upload(api_client, name, content, mime).json()["file_id"]
     response = api_client.post("/api/v1/nlp/preprocess/demo", json={"file_id": file_id})

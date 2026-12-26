@@ -42,24 +42,24 @@ OFFICE_PARTS = {".docx": "word/document.xml", ".xlsx": "xl/workbook.xml",
 
 
 class InvalidUpload(ValueError):
-    """Carry a stable validation signal."""
+    """Signal an upload rejection using a response code as the exception message."""
 
 
 def validate_payload(path: Path, content_type: str) -> None:
-    """Inspect the staged file before accepting an upload.
-
-    Check extension and MIME compatibility, format signatures, encryption, and
-        structural readability. Invoke the relevant parser for formats
-        requiring additional validation.
+    """Validate the contents of a staged upload.
 
     Args:
-            path: Staged file with its original format extension.
-            content_type: Declared upload MIME type.
+        path: Path with the original format suffix.
+        content_type: Declared MIME type.
 
     Raises:
-            InvalidUpload: If the format is unsupported, mismatched, empty,
-            encrypted, or corrupt.
-            OSError: If the initial file size lookup fails.
+        InvalidUpload: If the format is unsupported, mismatched, empty, encrypted or
+            corrupt.
+        OSError: If the initial size lookup fails.
+
+    Notes:
+        Check signatures and structural integrity. Verify each image frame or inspect
+        PDF pages directly. Other supported formats also undergo parser validation.
     """
     extension = path.suffix.lower()
     parser = get_parser(str(path))

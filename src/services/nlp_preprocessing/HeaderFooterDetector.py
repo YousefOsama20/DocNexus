@@ -9,7 +9,16 @@ class HeaderFooterDetector:
 
     @staticmethod
     def apply(records: list[tuple[int, list[Block]]]) -> None:
-        """Compare short edge blocks on distinct numbered pages."""
+        """Assign margin roles to edge blocks in place.
+
+        Args:
+            records: Pairs of page number and source blocks in reading order.
+
+        Notes:
+            Require at least two distinct pages. Recognize page numbers separately. Mark
+            recurring short margins on at least 60 percent of pages, grouping OCR words
+            by line and allowing near matches for longer strings.
+        """
         pages = {n for n, _ in records}
         if len(pages) < 2:
             return

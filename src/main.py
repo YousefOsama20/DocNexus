@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from routes import base, data, nlp
+from routes.classification import classification_router
 
 
 logger = logging.getLogger("docnexus")
@@ -44,6 +45,7 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(base.base_router)
 app.include_router(data.data_router)
 app.include_router(nlp.nlp_router)
+app.include_router(classification_router)
 
 
 if __name__ == "__main__":

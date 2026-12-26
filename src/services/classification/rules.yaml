@@ -1,0 +1,107 @@
+# Synonyms in one field group count once, even in bilingual documents.
+version: rules-v1
+weights: {heading: 9, mention: 2, field: 3, pattern: 5, negative: -6}
+minimum: 9
+margin: 4
+types:
+  invoice:
+    titles: [tax invoice, invoice, commercial invoice, فاتورة ضريبية, فاتورة, فاتورة تجارية]
+    fields:
+      - [invoice number, invoice no, رقم الفاتورة, رقم فاتورة]
+      - [subtotal, المجموع الفرعي, اجمالي قبل الضريبة]
+      - [vat, ضريبة القيمة المضافة]
+      - [total amount, amount due, balance due, اجمالي المبلغ, المبلغ المستحق]
+      - [bill to, فاتورة الى]
+    pattern: '\binv[-/ ]?\d{2,}\b'
+    negative: [pro forma, proforma, فاتورة مبدئية, credit note, اشعار دائن]
+  purchase_order:
+    titles: [purchase order, امر شراء, طلب شراء]
+    fields:
+      - [purchase order number, po number, po no, رقم امر الشراء, رقم طلب الشراء]
+      - [supplier, vendor, المورد]
+      - [delivery date, تاريخ التسليم]
+      - [ship to, الشحن الى]
+      - [unit price, سعر الوحدة]
+    pattern: '\bp\.?o[-/ ]?\d{2,}\b'
+  receipt:
+    titles: [receipt, payment receipt, sales receipt, cash receipt, ايصال, ايصال دفع, ايصال استلام, سند قبض]
+    fields:
+      - [receipt no, receipt number, رقم الايصال, رقم السند]
+      - [received from, استلمنا من]
+      - [amount paid, paid in full, المبلغ المدفوع]
+      - [cashier, الكاشير, امين الصندوق]
+      - [change due, الباقي]
+      - [payment method, طريقة الدفع]
+    pattern: '\b(?:rcpt|rec)[-/ ]?\d{2,}\b'
+  contract:
+    titles: [contract, agreement, service agreement, employment contract, lease agreement, عقد, عقد عمل, اتفاقية, عقد ايجار, عقد خدمات]
+    fields:
+      - [first party, الطرف الاول]
+      - [second party, الطرف الثاني]
+      - [effective date, تاريخ السريان]
+      - [termination, فسخ العقد, انهاء العقد]
+      - [governing law, القانون الحاكم]
+      - [hereby agree, اتفق الطرفان]
+    pattern: '(?:article|المادة)\s*[(]?\d+'
+  quotation:
+    titles: [quotation, price quotation, quote, عرض سعر, عرض اسعار]
+    fields:
+      - [quotation number, quote no, رقم العرض]
+      - [valid until, valid for, صالح حتى, مدة صلاحية العرض]
+      - [quoted price, السعر المقترح]
+      - [unit price, سعر الوحدة]
+      - [delivery time, مدة التوريد]
+    pattern: '\b(?:quo|qt)[-/ ]?\d{2,}\b'
+  delivery_note:
+    titles: [delivery note, delivery slip, packing slip, اذن تسليم, سند تسليم, اشعار تسليم]
+    fields:
+      - [delivered to, سلم الى]
+      - [received by, توقيع المستلم, المستلم]
+      - [delivery date, تاريخ التسليم]
+      - [quantity delivered, الكمية المسلمة]
+      - [driver, السائق]
+    pattern: '\bdn[-/ ]?\d{2,}\b'
+  credit_note:
+    titles: [credit note, credit memo, اشعار دائن, مذكرة دائنة]
+    fields:
+      - [credit amount, المبلغ الدائن]
+      - [reason for credit, سبب الائتمان, سبب الارجاع]
+      - [original invoice, الفاتورة الاصلية]
+      - [refund, المبلغ المسترد]
+    pattern: '\bcn[-/ ]?\d{2,}\b'
+  bank_statement:
+    titles: [bank statement, account statement, statement of account, كشف حساب, كشف حساب بنكي]
+    fields:
+      - [account number, account no, رقم الحساب]
+      - [opening balance, الرصيد الافتتاحي, رصيد اول المدة]
+      - [closing balance, الرصيد الختامي, رصيد اخر المدة]
+      - [statement period, فترة الكشف]
+      - [debit, مدين]
+      - [credit, دائن]
+    pattern: '\biban\s*:?\s*[a-z]{2}\d{2}'
+  application_form:
+    titles: [application form, job application, registration form, نموذج طلب, استمارة تقديم, استمارة تسجيل, طلب توظيف]
+    fields:
+      - [applicant name, اسم مقدم الطلب, اسم المتقدم]
+      - [date of birth, تاريخ الميلاد]
+      - [national id, الرقم القومي, رقم الهوية]
+      - [applicant signature, توقيع مقدم الطلب]
+      - [marital status, الحالة الاجتماعية]
+    pattern: '(?:☐|\[ \]).{1,60}(?:☐|\[ \])'
+  report:
+    titles: [report, annual report, financial report, monthly report, progress report, تقرير, تقرير سنوي, تقرير شهري, تقرير مالي]
+    fields:
+      - [executive summary, الملخص التنفيذي]
+      - [methodology, المنهجية]
+      - [findings, النتائج]
+      - [recommendations, التوصيات]
+      - [conclusion, الخاتمة]
+    pattern: '(?:figure|الشكل)\s*\d+'
+  correspondence:
+    titles: [letter, memorandum, correspondence, خطاب, مراسلة, مذكرة رسمية]
+    fields:
+      - [subject, الموضوع]
+      - [dear, السيد المحترم, السادة, تحية طيبة]
+      - [sincerely, kind regards, best regards, مع خالص التحية, وتفضلوا بقبول]
+      - [sent, المرسل]
+    pattern: '(?:^| )(?:from|من):\s*\S+@\S+'

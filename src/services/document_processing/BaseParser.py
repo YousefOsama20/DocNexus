@@ -27,13 +27,13 @@ class FileParser:
         self.loader = loader
 
     def load(self) -> list[Document]:
-        """Run the bound loader and log the number of documents produced.
+        """Load records, attach missing table metadata and log the record count.
 
         Returns:
-            The document list produced by the loader.
+            Documents in loader order with extracted_tables metadata.
 
         Notes:
-            Loader exceptions propagate to the caller.
+            Loader and table conversion errors propagate.
         """
         documents = self.loader(self.file_path)
         for document in documents:

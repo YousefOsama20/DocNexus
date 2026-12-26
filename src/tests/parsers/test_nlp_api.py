@@ -5,7 +5,11 @@ from controllers import NLPController
 
 
 def test_nlp_upload(api_client: TestClient) -> None:
-    """Check upload, evidence serialization and backward-compatible chunking."""
+    """Compare uploaded evidence with normalized processing chunks.
+
+    Args:
+        api_client: Test API client with temporary storage.
+    """
     raw = "Payment  Status: Not Paid\n\nINV-\u0661\u0662"
     upload = api_client.post("/api/v1/data/upload/demo",
                              files={"file": ("bill.txt", raw.encode(), "text/plain")})
@@ -24,7 +28,12 @@ def test_nlp_upload(api_client: TestClient) -> None:
 
 
 def test_inline_and_config(api_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify active switches and keep internal settings private."""
+    """Check inline normalization and public configuration filtering.
+
+    Args:
+        api_client: Test API client.
+        monkeypatch: Fixture for overriding digit normalization and custom patterns.
+    """
     monkeypatch.setenv("NLP_DIGIT_NORMALIZATION_ENABLED", "false")
     monkeypatch.setenv("NLP_CUSTOM_PATTERNS", '{"branch":"BR-[0-9]+"}')
     config = api_client.get("/api/v1/nlp/config").json()
@@ -41,14 +50,26 @@ def test_inline_and_config(api_client: TestClient, monkeypatch: pytest.MonkeyPat
 
 
 def test_nlp_errors(api_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Reject invalid paths and avoid exposing processing exceptions."""
+    """Check path rejection, missing uploads and processing error redaction.
+
+    Args:
+        api_client: Test API client.
+        monkeypatch: Fixture for replacing inline preprocessing.
+    """
     url = "/api/v1/nlp/preprocess/"
     for project, name in [("demo", "../a.txt"), ("demo", "a\\b.txt"), ("..%5Cother", "a.txt")]:
         assert api_client.post(url + project, json={"file_id": name}).status_code == 422
     assert api_client.post(url + "demo", json={"file_id": "missing.txt"}).status_code == 404
 
     def fail(*args: object) -> None:
-        """Simulate a sensitive provider error."""
+        """Simulate a preprocessing failure with a private message.
+
+        Args:
+            *args: Controller arguments ignored by the stub.
+
+        Raises:
+            RuntimeError: Always, to test error redaction.
+        """
         raise RuntimeError("private")
 
     monkeypatch.setattr(NLPController, "preprocess_text", fail)

@@ -6,12 +6,29 @@ class TextSegmenter:
 
     @staticmethod
     def paragraphs(text: str) -> list[tuple[int, int]]:
-        """Find paragraph extents between blank lines."""
+        """Locate paragraphs separated by blank lines.
+
+        Args:
+            text: Text to segment.
+
+        Returns:
+            Half-open character intervals excluding surrounding whitespace.
+        """
         return [m.span() for m in regex.finditer(r"(?s)\S.*?(?=\s*\n\h*\n|\s*\Z)", text)]
 
     @staticmethod
     def sentences(text: str, start: int, end: int) -> list[tuple[int, int]]:
-        """Preserve internal punctuation, titles and common abbreviations."""
+        """Split a paragraph into sentences while preserving common abbreviations.
+
+        Args:
+            text: Complete normalized text.
+            start: Inclusive paragraph start.
+            end: Exclusive paragraph end.
+
+        Returns:
+            Half-open sentence intervals including terminal punctuation and closing
+            quotes.
+        """
         result = []
         for m in regex.finditer(r"""[.!?؟。]+["'”)]*(?=\s|$)""", text, pos=start, endpos=end):
             if regex.search(r"(?i)(?<!\S)(?:Mr|Mrs|Ms|Dr|Prof|Ltd|Inc|No|vs|etc|e\.g|i\.e|[A-Z]|د)\.$",

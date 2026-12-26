@@ -71,24 +71,22 @@ class DataController(BaseController):
 
     def generate_unique_filepath(self, orig_file_name: str, project_id: str):
 
-        """Choose an available path and file identifier for an upload.
-
-        Create the project's format directory and retry random prefixes while the
-        candidate path exists.
+        """Allocate an available upload path with a random filename prefix.
 
         Args:
-            orig_file_name: Client-supplied file name to sanitize.
-            project_id: Identifier of the destination project.
+            orig_file_name: Client filename to sanitize.
+            project_id: Destination project name.
 
         Returns:
-            A pair containing the destination path and the generated file identifier.
+            Destination path and generated file identifier.
 
         Raises:
-            OSError: If the project or format directory cannot be created.
+            ValueError: If the project name is invalid.
+            OSError: If a storage directory cannot be created.
 
         Notes:
-            The returned path is available at the time of the check. The caller opens it
-            for writing.
+            Retry while the path exists. The caller must handle concurrent writes
+            because the path is not reserved.
         """
         random_key = self.generate_random_string()
         project_path = ProjectController().get_project_path(project_id=project_id)

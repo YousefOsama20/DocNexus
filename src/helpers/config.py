@@ -9,21 +9,43 @@ from .NLPSettings import NLPSettings
 
 class Settings(BaseSettings, NLPSettings):
 
-    """Load validated application settings from environment sources.
+    """Load application and inherited NLP settings from the environment and src/.env.
 
     Attributes:
-            APP_NAME: Application name.
-            APP_VERSION: Application version.
-            FILE_ALLOWED_TYPES: Accepted upload MIME types, with legacy alias
-            support.
-            FILE_MAX_SIZE: Maximum upload size in megabytes.
-            FILE_DEFAULT_CHUNK_SIZE: Upload stream read size in bytes.
-            PROCESSING_ASYNC: Whether jobs use Celery dispatch.
-
-    Notes:
-            Image, PDF, OCR, and inherited NLP settings control preprocessing
-            and recognition. The environment file is resolved relative to the
-            source directory.
+        APP_NAME: Application name.
+        APP_VERSION: Application version.
+        FILE_ALLOWED_TYPES: Allowed upload MIME types, also accepted as
+            FILE_UPLOAD_TYPES.
+        FILE_MAX_SIZE: Upload size limit in MiB.
+        FILE_DEFAULT_CHUNK_SIZE: Upload read buffer in bytes.
+        PROCESSING_ASYNC: Whether to dispatch jobs through Celery.
+        IMAGE_PREPROCESSING_ENABLED: Enable image transformations.
+        IMAGE_MAX_PIXELS: Pixel budget for frames and selected transforms.
+        IMAGE_BLUR_THRESHOLD: Minimum Laplacian variance for sharpness.
+        IMAGE_CONTRAST_THRESHOLD: Minimum grayscale standard deviation for contrast.
+        IMAGE_DESKEW_ENABLED: Correct small skew angles.
+        IMAGE_PERSPECTIVE_CORRECTION_ENABLED: Correct detected document perspective.
+        IMAGE_ORIENTATION_DETECTION_ENABLED: Enable orientation detection.
+        PDF_RENDER_DPI: Target raster resolution in dots per inch.
+        PDF_MAX_OCR_PAGES: OCR page limit per PDF and frame limit per image file.
+        OCR_ENABLED: Enable text recognition.
+        OCR_PROVIDER: Primary OCR provider.
+        OCR_FALLBACK_PROVIDER: Backup OCR provider.
+        OCR_DEFAULT_LANGUAGE: Default language selection.
+        OCR_SUPPORTED_LANGUAGES: Permitted OCR language codes.
+        OCR_DEVICE: Paddle inference device.
+        OCR_MIN_CONFIDENCE: Minimum mean block confidence.
+        OCR_TIMEOUT_SECONDS: Provider timeout in seconds.
+        TESSERACT_CMD: Optional executable path.
+        TESSERACT_LANGUAGES: Optional override for Tesseract language packs.
+        TESSERACT_OEM: Tesseract engine mode.
+        TESSERACT_PSM: Tesseract page segmentation mode.
+        PADDLE_OCR_VERSION: Paddle model family.
+        PADDLE_USE_DOC_ORIENTATION: Whole-page orientation switch, rejected by the
+            adapter when enabled.
+        PADDLE_USE_DOC_UNWARPING: Page unwarping switch, rejected by the adapter when
+            enabled.
+        PADDLE_USE_TEXTLINE_ORIENTATION: Enable Paddle text-line orientation.
     """
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[1] / ".env",

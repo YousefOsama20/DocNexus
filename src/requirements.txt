@@ -28,3 +28,4 @@ langdetect==1.0.9
 celery[redis]>=5,<6
 olefile
 filelock
+PyYAML>=6

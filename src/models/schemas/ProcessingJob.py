@@ -9,8 +9,8 @@ class ProcessingResult(BaseModel):
     """Represent the completed preprocessing and chunking result.
 
     Attributes:
-            document: Structured preprocessed document.
-            chunks: JSON-compatible document chunk dictionaries.
+        document: Structured preprocessed document.
+        chunks: JSON-compatible document chunk dictionaries.
     """
     document: PreprocessedDocument
     chunks: list[dict[str, Any]]
@@ -20,13 +20,13 @@ class ProcessingJob(BaseModel):
     """Represent the persisted lifecycle state of a processing job.
 
     Attributes:
-            job_id: Deterministic job identifier.
-            file_id: Source upload identifier.
-            status: Current execution state.
-            checkpoint: Last persisted processing stage.
-            attempts: Number of execution claims.
-            error: Optional failure signal.
-            result: Completed processing result, when available.
+        job_id: Deterministic job identifier.
+        file_id: Source upload identifier.
+        status: Current execution state.
+        checkpoint: Last persisted processing stage.
+        attempts: Number of execution claims.
+        error: Optional failure signal.
+        result: Completed processing result, when available.
     """
     job_id: str
     file_id: str

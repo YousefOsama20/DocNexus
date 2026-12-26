@@ -9,12 +9,25 @@ class ArabicTextProcessor:
 
     @staticmethod
     def controls(text: str) -> list[int]:
-        """Locate directional controls in raw text."""
+        """Locate bidirectional controls in logical text order.
+
+        Args:
+            text: Original text.
+
+        Returns:
+            Character offsets of Unicode Bidi_Control matches.
+        """
         return [m.start() for m in regex.finditer(r"\p{Bidi_Control}", text)]
 
     @staticmethod
     def apply(source: EvidenceMapper, marks: bool = False, tatweel: bool = False) -> None:
-        """Expand presentation glyphs and optionally remove decoration."""
+        """Expand Arabic presentation forms and optionally remove marks in place.
+
+        Args:
+            source: Evidence mapper to update.
+            marks: Whether to strip selected vowel marks and superscript alef.
+            tatweel: Whether to remove tatweel.
+        """
         source.edit("presentation", r"[\ufb50-\ufdff\ufe70-\ufefc]",
                     lambda m: unicodedata.normalize("NFKC", m[0]))
         if marks:

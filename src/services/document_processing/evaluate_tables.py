@@ -9,14 +9,17 @@ from .ParserFactory import get_parser
 
 
 def cell_keys(tables):
-    """Build unique comparison keys from validated table cells.
+    """Build unique comparison keys for table cells.
 
     Args:
-            tables: Iterable of record identifiers paired with raw table data.
+        tables: Pairs of record identifiers and raw table data.
 
     Returns:
-            A set of tuples containing record, table, cell coordinates, spans,
-            and serialized values.
+        Set of tuples containing record, table index, cell coordinates, spans and
+        serialized values.
+
+    Raises:
+        ValidationError: If a table violates the extraction schema.
     """
     return {
         (record, table.table_index, cell.row, cell.column, cell.row_span, cell.column_span,
@@ -28,15 +31,21 @@ def cell_keys(tables):
 
 
 def score_tables(expected, actual):
-    """Calculate exact cell-match metrics including merge spans.
+    """Measure exact cell matches including merge spans.
 
     Args:
-            expected: Labeled record and table pairs.
-            actual: Extracted record and table pairs.
+        expected: Labeled record and table pairs.
+        actual: Extracted record and table pairs.
 
     Returns:
-            A dictionary containing expected, actual, and matched cell counts,
-            precision, recall, and F1 score.
+        Dictionary of expected, actual and matched cell counts, precision, recall and
+        F1.
+
+    Raises:
+        ValidationError: If either input contains an invalid table.
+
+    Notes:
+        Two empty cell sets score one for all three metrics.
     """
     expected_cells, actual_cells = cell_keys(expected), cell_keys(actual)
     matches = len(expected_cells & actual_cells)
@@ -50,11 +59,14 @@ def score_tables(expected, actual):
 
 
 def main():
-    """Evaluate labeled tables from a command-line JSON manifest and print one
-        JSON score per file.
+    """Print one JSON table score per file in a command-line manifest.
 
     Raises:
-            ValueError: If a manifest file has no supported parser.
+        SystemExit: If argument parsing fails or help is requested.
+        ValueError: If a file has no registered parser or the manifest contains invalid
+            JSON.
+        OSError: If a required file cannot be read.
+        KeyError: If a required manifest field is absent.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)

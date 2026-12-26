@@ -25,13 +25,16 @@ data_router = APIRouter(prefix="/api/v1/data", tags=["api_v1", "data"])
 
 
 def metadata_db(project: Path):
-    """Open the project metadata database and ensure its documents table exists.
+    """Open the project catalog and create its documents table if needed.
 
     Args:
-            project: Project directory containing the SQLite database.
+        project: Directory containing the SQLite catalog.
 
     Returns:
-            An open SQLite connection configured to return named rows.
+        Open connection configured for named rows. The caller must close it.
+
+    Raises:
+        sqlite3.Error: If the database or table cannot be opened or initialized.
     """
     connection = sqlite3.connect(project / ".documents.sqlite3", timeout=30)
     connection.row_factory = sqlite3.Row
@@ -44,28 +47,30 @@ def metadata_db(project: Path):
 
 
 def store_validated(project, staged, destination, file_id, filename, mime, size, digest):
-    """Validate and persist an upload with content-based deduplication.
-
-    Serialize writes using an immediate SQLite transaction and remove the moved
-        file if persistence fails.
+    """Validate and persist a staged upload with project-local deduplication.
 
     Args:
-            project: Project storage directory.
-            staged: Temporary uploaded file.
-            destination: Final storage path.
-            file_id: Generated storage identifier.
-            filename: Original upload name.
-            mime: Declared MIME type.
-            size: Number of uploaded bytes.
-            digest: SHA-256 digest of the upload.
+        project: Project storage directory.
+        staged: Temporary file with its format suffix.
+        destination: Final path within the project.
+        file_id: Generated storage identifier.
+        filename: Original client filename.
+        mime: Declared MIME type.
+        size: Actual byte count.
+        digest: SHA-256 digest of the staged bytes.
 
     Returns:
-            A tuple containing the metadata dictionary and a duplicate flag.
+        Catalog record and a flag indicating reuse of an existing file.
 
     Raises:
-            InvalidUpload: If payload validation fails.
-            OSError: If the storage operation fails.
-            sqlite3.Error: If database persistence fails.
+        InvalidUpload: If payload validation fails.
+        OSError: If file operations fail.
+        sqlite3.Error: If the catalog transaction fails.
+        ValueError: If the destination lies outside the project.
+
+    Notes:
+        Use an immediate SQLite transaction to serialize digest checks. Replace stale
+        entries for missing files. Remove the moved file if committing fails.
     """
     validate_payload(staged, mime)
     with closing(metadata_db(project)) as db:
@@ -93,19 +98,25 @@ def store_validated(project, staged, destination, file_id, filename, mime, size,
 @data_router.post("/upload/{project_id}")
 async def upload_data(project_id: StorageName, file: UploadFile,
                       app_settings: Settings = Depends(get_settings)):
-    """Stream, validate, hash, and store a document in project storage.
-
-    Enforce configured size limits while reading chunks and deduplicate
-        validated content. Close the upload after staging begins.
+    """Stream and store a multipart upload in project storage.
 
     Args:
-            project_id: Validated project storage name.
-            file: Incoming multipart upload.
-            app_settings: Application upload limits and chunk size.
+        project_id: Validated project name.
+        file: Incoming file and declared metadata.
+        app_settings: Settings supplying the stream buffer and size limit.
 
     Returns:
-            Upload metadata with the file ID, digest, and duplicate flag, or a
-            400 JSON error response.
+        Success signal, file ID, SHA-256 digest and duplicate flag, or a 400 JSON error
+        response.
+
+    Raises:
+        OSError: If closing the upload fails.
+
+    Notes:
+        Check metadata before reading. Enforce the size limit during streaming, then
+        validate and deduplicate the staged payload in a worker thread. Close the upload
+        after entering the staging path. The project name scopes storage. The handler
+        performs no caller authentication or project access check.
     """
     controller = DataController()
     accepted, signal = controller.validate_uploaded_file(file)
@@ -144,14 +155,18 @@ async def upload_data(project_id: StorageName, file: UploadFile,
 
 @data_router.get("/documents/{project_id}/{file_id}")
 def document_metadata(project_id: StorageName, file_id: StorageName):
-    """Retrieve persisted upload metadata for a project document.
+    """Look up a stored upload in the project catalog.
 
     Args:
-            project_id: Validated project storage name.
-            file_id: Validated stored file identifier.
+        project_id: Validated project name.
+        file_id: Stored file identifier.
 
     Returns:
-            A metadata dictionary or a 404 JSON response.
+        Catalog metadata including the digest and relative path, or a 404 JSON response.
+
+    Raises:
+        sqlite3.Error: If the catalog query fails.
+        OSError: If the project directory cannot be created.
     """
     project = Path(ProjectController().get_project_path(project_id))
     with closing(metadata_db(project)) as db:
@@ -163,15 +178,18 @@ def document_metadata(project_id: StorageName, file_id: StorageName):
 
 @data_router.post("/process/{project_id}")
 def process_endpoint(project_id: StorageName, process_request: ProcessRequest):
-    """Parse and chunk an uploaded document synchronously.
+    """Parse and chunk an uploaded file synchronously.
 
     Args:
-            project_id: Validated project storage name.
-            process_request: File identifier and chunking options.
+        project_id: Validated project name.
+        process_request: Stored file ID and chunking options.
 
     Returns:
-            Document chunks, or a JSON error response for missing files or
-            processing failures.
+        Document chunks or a JSON error response with status 404 for missing files, 422
+        for processing errors or 400 for empty results.
+
+    Raises:
+        OSError: If the project directory cannot be created.
     """
     controller = ProcessController(project_id)
     try:
@@ -190,15 +208,17 @@ def process_endpoint(project_id: StorageName, process_request: ProcessRequest):
     return chunks
 
 def dispatch_job(project_id, job_id, store):
-    """Dispatch a persistent job to Celery or execute it synchronously.
+    """Dispatch a persistent job to Celery or run it synchronously.
 
     Args:
-            project_id: Project storage identifier.
-            job_id: Persistent job identifier.
-            store: Project job store.
+        project_id: Project storage identifier.
+        job_id: Persistent job identifier.
+        store: Project job store.
 
     Raises:
-            HTTPException: If asynchronous queue submission fails.
+        HTTPException: If queue submission fails.
+        FileNotFoundError: If the synchronous job is missing.
+        sqlite3.Error: If job storage fails.
     """
     if get_settings().PROCESSING_ASYNC:
         from services.document_processing.Worker import process_job
@@ -212,18 +232,22 @@ def dispatch_job(project_id, job_id, store):
 
 @data_router.post("/jobs/{project_id}", response_model=ProcessingJob)
 def create_job(project_id: StorageName, request: ProcessRequest):
-    """Create or reuse a persistent processing job and dispatch eligible work.
+    """Create or reuse a processing job and dispatch eligible work.
 
     Args:
-            project_id: Validated project storage name.
-            request: File identifier and processing options.
+        project_id: Validated project name.
+        request: File identifier and processing options.
 
     Returns:
-            The current processing job record.
+        Current job state, including any stored result.
 
     Raises:
-            HTTPException: If the upload is missing or the queue is
-            unavailable.
+        HTTPException: If the upload is missing or queue submission fails.
+        sqlite3.Error: If job storage fails.
+
+    Notes:
+        A completed job can be reused. A synchronous processing failure is recorded in
+        the returned job state.
     """
     store = JobStore(project_id)
     try:
@@ -237,17 +261,18 @@ def create_job(project_id: StorageName, request: ProcessRequest):
 
 @data_router.get("/jobs/{project_id}/{job_id}", response_model=ProcessingJob)
 def job_status(project_id: StorageName, job_id: str):
-    """Retrieve the current state and available result of a processing job.
+    """Retrieve a processing job and its available result.
 
     Args:
-            project_id: Validated project storage name.
-            job_id: Persistent job identifier.
+        project_id: Validated project name.
+        job_id: Persistent job identifier.
 
     Returns:
-            The processing job record.
+        Current job state and latest checkpoint.
 
     Raises:
-            HTTPException: If the job is missing.
+        HTTPException: If the job is missing.
+        sqlite3.Error: If job storage fails.
     """
     try:
         return JobStore(project_id).get(job_id)
@@ -257,17 +282,18 @@ def job_status(project_id: StorageName, job_id: str):
 
 @data_router.post("/jobs/{project_id}/{job_id}/retry", response_model=ProcessingJob)
 def retry_job(project_id: StorageName, job_id: str):
-    """Requeue a failed job and dispatch it when eligible.
+    """Requeue a failed job and dispatch queued or running work.
 
     Args:
-            project_id: Validated project storage name.
-            job_id: Persistent job identifier.
+        project_id: Validated project name.
+        job_id: Persistent job identifier.
 
     Returns:
-            The current processing job record.
+        Current job state after any dispatch.
 
     Raises:
-            HTTPException: If the job is missing or the queue is unavailable.
+        HTTPException: If the job is missing or queue submission fails.
+        sqlite3.Error: If job storage fails.
     """
     store = JobStore(project_id)
     try:

@@ -5,7 +5,19 @@ from models.schemas.PreprocessedDocument import Block
 
 
 def tabular_source_blocks(raw, metadata, prefix):
-    """Align cells to the exact text rendering used by the tabular parsers."""
+    """Align table cells to the exact parser rendering.
+
+    Args:
+        raw: Original record text.
+        metadata: Format, record type and row data.
+        prefix: Record prefix for generated cell IDs.
+
+    Returns:
+        Nonempty cell blocks if the full rendering matches, otherwise an empty list.
+
+    Raises:
+        KeyError: If an XLSX cell lacks its coordinate or value.
+    """
     kind = metadata.get("format")
     if kind not in {"xlsx", "xls", "csv"} and metadata.get("type") != "table":
         return []
@@ -39,7 +51,24 @@ def tabular_source_blocks(raw, metadata, prefix):
 
 
 def source_blocks(raw: str, metadata: dict[str, Any], prefix: str) -> list[Block]:
-    """Align native and OCR evidence without reordering loader text."""
+    """Align native text, OCR evidence or table cells to the loader text.
+
+    Args:
+        raw: Original record text.
+        metadata: Parser metadata with optional rows and recognition blocks.
+        prefix: Record prefix for generated block IDs.
+
+    Returns:
+        Blocks sorted by raw offset, with line blocks covering gaps in exact evidence.
+
+    Raises:
+        KeyError: If a source block lacks text or an XLSX cell lacks required fields.
+
+    Notes:
+        Use positional word matches only when the complete OCR token sequence agrees.
+        Mark repeated text as ambiguous across all occurrences and unmatched text across
+        the full record.
+    """
     blocks = tabular_source_blocks(raw, metadata, prefix)
     if blocks:
         return blocks

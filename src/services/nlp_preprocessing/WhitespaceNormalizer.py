@@ -9,7 +9,18 @@ class WhitespaceNormalizer:
     @staticmethod
     def apply(source: EvidenceMapper, table: bool = False, paragraphs: bool = True,
               preserve_tables: bool = True) -> None:
-        """Keep indentation, delimited columns and aligned numeric cells."""
+        """Normalize line endings and prose spacing in place.
+
+        Args:
+            source: Evidence mapper to update.
+            table: Whether the record is structured.
+            paragraphs: Whether to preserve repeated newlines.
+            preserve_tables: Whether to preserve structured rows and aligned columns.
+
+        Notes:
+            For protected table records, normalize line endings only. Otherwise preserve
+            indentation and detect repeated column positions across adjacent rows.
+        """
         source.edit("line_endings", r"\r\n?", lambda _: "\n")
         if table and preserve_tables:
             return

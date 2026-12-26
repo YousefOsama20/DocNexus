@@ -3,15 +3,17 @@ from openpyxl.utils.cell import coordinate_to_tuple, range_boundaries
 
 
 def grid(rows, index=0):
-    """Convert a ragged row grid to structured table cells.
+    """Represent a ragged grid as physical table cells.
 
     Args:
-            rows: Sequence of rows containing cell values.
-            index: Zero-based table index.
+        rows: Rows of cell values.
+        index: Zero-based table index.
 
     Returns:
-            An extracted table with zero-based cell positions and maximum row
-            width.
+        Table with zero-based cell positions and the widest row as its column count.
+
+    Raises:
+        ValidationError: If the table index is negative.
     """
     return ExtractedTable(
         table_index=index, row_count=len(rows),
@@ -22,15 +24,18 @@ def grid(rows, index=0):
 
 
 def spreadsheet(metadata):
-    """Convert worksheet metadata into a structured table with formulas and merge
-        spans.
+    """Convert XLSX metadata to a table with formulas and merge spans.
 
     Args:
-            metadata: Worksheet rows, cell coordinates, merged ranges, and
-            dimensions.
+        metadata: Worksheet rows, coordinates, merged ranges and dimensions.
 
     Returns:
-            An extracted table with zero-based cell positions.
+        Table with zero-based cell positions and merged regions anchored at their top
+        left.
+
+    Raises:
+        KeyError: If required worksheet or cell fields are absent.
+        ValueError: If a range or cell address is invalid.
     """
     cells = {}
     for row in metadata["rows"]:
@@ -52,14 +57,13 @@ def spreadsheet(metadata):
 
 
 def word_table(table):
-    """Convert a Word table to structured cells, combining repeated merged-cell
-        references.
+    """Combine repeated references to merged Word cells.
 
     Args:
-            table: python-docx table object.
+        table: python-docx table.
 
     Returns:
-            An extracted table with row and column spans.
+        Table with one cell per underlying XML cell and inferred row and column spans.
     """
     cells = {}
     for r, row in enumerate(table.rows):
@@ -75,15 +79,14 @@ def word_table(table):
 
 
 def ppt_table(table, index):
-    """Convert a PowerPoint table into structured cells, omitting covered merge
-        positions.
+    """Extract PowerPoint cells and omit covered merge positions.
 
     Args:
-            table: python-pptx table object.
-            index: Zero-based table index.
+        table: python-pptx table.
+        index: Zero-based table index.
 
     Returns:
-            An extracted table containing merge origins and spans.
+        Table containing merge origins and spans.
     """
     cells = [
         TableCell(row=r, column=c, value=cell.text,
@@ -100,15 +103,15 @@ def pdf_tables(page):
     # so table cells and other PDF evidence share the same coordinates.
     """Detect digital PDF tables in native page coordinates.
 
-    Temporarily clear page rotation, infer spans from cell edges, and restore
-        the original rotation in a finally block.
-
     Args:
-            page: PyMuPDF page to inspect.
+        page: Open PyMuPDF page.
 
     Returns:
-            A list of JSON-compatible extracted table dictionaries with
-            bounding boxes.
+        JSON-compatible table dictionaries with cell spans and bounding boxes.
+
+    Notes:
+        Temporarily clear page rotation, infer spans from cell edges and restore
+        rotation even if extraction fails.
     """
     rotation = page.rotation
     try:
@@ -142,13 +145,17 @@ def pdf_tables(page):
 
 
 def add_tables(document):
-    """Populate extracted table metadata in place when it is absent.
-
-    Convert supported spreadsheet, CSV, PowerPoint, and HTML metadata to a
-        common representation.
+    """Populate missing extracted table metadata in place.
 
     Args:
-            document: Parsed document whose metadata is updated.
+        document: Parsed document with format-specific metadata.
+
+    Raises:
+        KeyError: If required spreadsheet or CSV fields are missing.
+
+    Notes:
+        Preserve existing tables. Convert spreadsheet, CSV, PowerPoint and HTML data or
+        assign an empty list for other formats.
     """
     metadata = document.metadata
     if "extracted_tables" in metadata:

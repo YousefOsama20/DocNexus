@@ -15,14 +15,27 @@ from services.nlp_preprocessing.UnicodeNormalizer import UnicodeNormalizer
 
 
 def process(text: str, metadata: dict | None = None, **options: object) -> Page:
-    """Process one record with isolated defaults."""
+    """Process one record with isolated NLP defaults.
+
+    Args:
+        text: Text to annotate.
+        metadata: Optional loader metadata.
+        **options: NLP settings overrides.
+
+    Returns:
+        Annotated page for the demo document.
+    """
     pipeline = NLPPreprocessingPipeline(NLPSettings(**options))
     return pipeline.process([Document(page_content=text, metadata=metadata or {})], "demo").pages[0]
 
 
 @pytest.mark.parametrize("form", ["NFC", "NFD", "NFKC", "NFKD"])
 def test_unicode(form: str) -> None:
-    """Verify canonical and compatibility transforms."""
+    """Check Unicode normalization and preservation of ambiguous evidence.
+
+    Args:
+        form: Canonical or compatibility normalization form.
+    """
     raw = "e\u0301 ½ ﬃ é"
     page = process(raw, NLP_UNICODE_NORMALIZATION_FORM=form)
     assert page.normalized_text == unicodedata.normalize(form, raw)
@@ -35,7 +48,12 @@ def test_unicode(form: str) -> None:
     ("فاتورة الدفع", "ar"), ("Payment فاتورة", "mul"), ("Bonjour monde", "fr"),
 ])
 def test_language(text: str, code: str) -> None:
-    """Check short, mixed and unsupported inputs."""
+    """Check language detection for short, mixed and multilingual inputs.
+
+    Args:
+        text: Text under test.
+        code: Expected language code.
+    """
     assert process(text).language.code == code
 
 
@@ -94,7 +112,11 @@ def test_prose() -> None:
 
 
 def test_controller(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify native page classification and unchanged loader records."""
+    """Verify header and page-number detection without changing loader records.
+
+    Args:
+        monkeypatch: Fixture for substituting native page records.
+    """
     docs = [Document(page_content=f"Company\nPayment  {n}\nصفحة {n}", metadata={"page_number": n})
             for n in (1, 2, 3)]
     controller = object.__new__(ProcessController)
@@ -109,7 +131,12 @@ def test_controller(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_switches_and_errors(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
-    """Validate safeguards and propagate failures without logging contents."""
+    """Check evidence safeguards and error propagation without logging contents.
+
+    Args:
+        monkeypatch: Fixture for injecting a pattern detection failure.
+        caplog: Captured preprocessing logs.
+    """
     with pytest.raises(TypeError):
         EvidenceMapper(None)
     with pytest.raises(ValueError):
@@ -123,7 +150,14 @@ def test_switches_and_errors(monkeypatch: pytest.MonkeyPatch, caplog: pytest.Log
     pipeline = NLPPreprocessingPipeline(NLPSettings())
 
     def fail(text: str) -> None:
-        """Simulate a component failure containing sensitive text."""
+        """Simulate a component failure containing sensitive text.
+
+        Args:
+            text: Text used as the exception message.
+
+        Raises:
+            RuntimeError: Always, to check log redaction.
+        """
         raise RuntimeError(text)
 
     monkeypatch.setattr(pipeline.patterns, "detect", fail)
@@ -164,7 +198,11 @@ def test_deleted_evidence() -> None:
 
 @pytest.mark.parametrize("raw", ["Name\tCity\nAli\tCairo", "Name  City\nAli   Cairo"])
 def test_unlabelled_columns(raw: str) -> None:
-    """Keep aligned two-column rows without explicit table metadata."""
+    """Preserve aligned two-column rows without explicit table metadata.
+
+    Args:
+        raw: Tab-separated or space-aligned input.
+    """
     assert process(raw).normalized_text == raw
 
 

@@ -4,7 +4,13 @@ from pydantic import BaseModel, Field
 
 
 class Language(BaseModel):
-    """Report detected languages and scripts independently."""
+    """Record language and script detection results.
+
+    Attributes:
+        code: Language code or und for undetermined text.
+        scores: Detection scores indexed by language.
+        scripts: Observed writing systems.
+    """
 
     code: str = "und"
     scores: dict[str, float] = Field(default_factory=dict)
@@ -12,7 +18,19 @@ class Language(BaseModel):
 
 
 class Block(BaseModel):
-    """Retain provider evidence and its page-relative raw extent."""
+    """Associate source evidence with a raw text interval.
+
+    Attributes:
+        block_id: Identifier referenced by spans.
+        block_type: Source block category.
+        raw_text: Original block content.
+        start: Inclusive raw offset.
+        end: Exclusive raw offset.
+        ambiguous: Whether the source location is uncertain.
+        metadata: Original block metadata.
+        language: Block-level language detection.
+        role: Optional structural role.
+    """
 
     block_id: str
     block_type: str
@@ -26,7 +44,15 @@ class Block(BaseModel):
 
 
 class Mapping(BaseModel):
-    """Map a normalized range to raw page offsets."""
+    """Link a normalized interval to its original text.
+
+    Attributes:
+        start: Inclusive normalized offset.
+        end: Exclusive normalized offset.
+        raw_start: Inclusive raw offset.
+        raw_end: Exclusive raw offset.
+        ambiguous: Whether the entire raw interval is needed to trace a partial match.
+    """
 
     start: int
     end: int
@@ -36,7 +62,17 @@ class Mapping(BaseModel):
 
 
 class Span(BaseModel):
-    """Locate a segment or unverified candidate on a page."""
+    """Locate a segment or candidate value in normalized text.
+
+    Attributes:
+        id: Span identifier.
+        type: Segment or candidate category.
+        value: Matched text.
+        start: Inclusive normalized offset.
+        end: Exclusive normalized offset.
+        block_ids: Supporting source blocks.
+        paragraph_id: Enclosing paragraph identifier when assigned.
+    """
 
     id: str
     type: str
@@ -48,7 +84,22 @@ class Span(BaseModel):
 
 
 class Page(BaseModel):
-    """Store one loader record and its derived annotations."""
+    """Store one loader record and its derived annotations.
+
+    Attributes:
+        page_number: Source page number, potentially shared by multiple records.
+        raw_text: Unmodified loader text.
+        normalized_text: Text after enabled transformations.
+        metadata: Source record metadata.
+        blocks: Evidence blocks.
+        language: Page-level language detection.
+        operations: Applied transformations.
+        mappings: Ordered normalized-to-raw intervals.
+        bidi_controls: Raw offsets of bidirectional controls.
+        paragraphs: Paragraph spans.
+        sentences: Sentence spans.
+        patterns: Candidate value spans.
+    """
 
     page_number: int
     raw_text: str
@@ -64,7 +115,26 @@ class Page(BaseModel):
     patterns: list[Span] = Field(default_factory=list)
 
     def trace(self, start: int, end: int) -> list[Mapping]:
-        """Return clipped evidence for a nonempty normalized interval."""
+        """Trace a nonempty normalized interval to the original page.
+
+        Args:
+            start: Inclusive character offset.
+            end: Exclusive character offset within the normalized text.
+
+        Returns:
+            Overlapping mappings clipped to the requested range.
+
+        Raises:
+            ValueError: If the interval is empty, reversed or outside the text.
+
+        Notes:
+            For ambiguous mappings, retain the entire raw range. For exact mappings,
+            shift both raw boundaries by the corresponding normalized offsets.
+
+        Examples:
+            matches = page.trace(span.start, span.end)
+            evidence = [page.raw_text[m.raw_start:m.raw_end] for m in matches]
+        """
         if not 0 <= start < end <= len(self.normalized_text):
             raise ValueError("Invalid normalized interval")
         result = []
@@ -83,7 +153,13 @@ class Page(BaseModel):
 
 
 class PreprocessedDocument(BaseModel):
-    """Group ordered records under their source identifier."""
+    """Group ordered loader records under one source identifier.
+
+    Attributes:
+        document_id: Document identifier.
+        language: Document-level language detection.
+        pages: Annotated records in loader order.
+    """
 
     document_id: str
     language: Language

@@ -15,7 +15,17 @@ logger = logging.getLogger(f"docnexus.{__name__}")
 
 
 def orientation_for_reading(blocks):
-    """Infer page rotation from consistent Paddle text-line orientation evidence."""
+    """Infer a reading rotation from Paddle text-line orientation votes.
+
+    Args:
+        blocks: Recognition blocks with layout labels and bounding boxes.
+
+    Returns:
+        Rotation in degrees, defaulting to zero for insufficient agreement.
+
+    Notes:
+        Require at least two votes, 80 percent coverage and 80 percent agreement.
+    """
     votes = []
     for block in blocks:
         label = block.layout.get("textline_orientation")
@@ -31,7 +41,15 @@ def orientation_for_reading(blocks):
 
 
 def reading_box(block, orientation):
-    """Rotate only the sorting geometry and preserve source evidence polygons."""
+    """Rotate a bounding box for sorting without changing its polygon.
+
+    Args:
+        block: Recognition block in image coordinates.
+        orientation: Reading rotation in degrees.
+
+    Returns:
+        Four sorting coordinates in minimum x, minimum y, maximum x, maximum y order.
+    """
     x0, y0, x1, y1 = block.bounding_box
     if orientation == 90:
         return [y0, -x1, y1, -x0]
@@ -43,7 +61,23 @@ def reading_box(block, orientation):
 
 
 def reading_rows(blocks):
-    """Group evidence in recognition-image reading order."""
+    """Group recognition blocks into reading order.
+
+    Args:
+        blocks: Blocks with recorded reading indices, word layout or line geometry.
+
+    Returns:
+        Ordered rows of blocks.
+
+    Raises:
+        KeyError: If required reading or word layout indices are absent.
+        ValueError: If a required polygon is empty or malformed.
+
+    Notes:
+        Prefer recorded order, then provider word groups. For line blocks, group by
+        vertical overlap and sort horizontally according to the majority of strong
+        directional characters.
+    """
     if not blocks:
         return []
     if all("reading_line" in block.layout for block in blocks):
@@ -80,7 +114,18 @@ def reading_rows(blocks):
 
 
 def reading_text(blocks):
-    """Assemble OCR blocks into lines using recorded or estimated reading order."""
+    """Assemble recognized text in reading order.
+
+    Args:
+        blocks: Recognition blocks with layout or geometry.
+
+    Returns:
+        Space-separated blocks joined by newlines between rows.
+
+    Raises:
+        KeyError: If required layout indices are absent.
+        ValueError: If a required polygon is empty or malformed.
+    """
     return "\n".join(" ".join(block.text for block in row) for row in reading_rows(blocks))
 
 

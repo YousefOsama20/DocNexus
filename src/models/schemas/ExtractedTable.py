@@ -4,7 +4,18 @@ from pydantic import BaseModel, Field
 
 
 class TableCell(BaseModel):
-    """A zero-based cell position with optional merge and source geometry."""
+    """Describe a physical table cell and its source location.
+
+    Attributes:
+        row: Zero-based starting row.
+        column: Zero-based starting column.
+        value: Extracted content, if available.
+        row_span: Number of rows occupied.
+        column_span: Number of columns occupied.
+        coordinate: Optional source address such as A1.
+        formula: Original formula, if available.
+        bounding_box: Optional source-space bounds.
+    """
 
     row: int = Field(ge=0)
     column: int = Field(ge=0)
@@ -17,7 +28,15 @@ class TableCell(BaseModel):
 
 
 class ExtractedTable(BaseModel):
-    """A table located within a parser record."""
+    """Describe a table within one loader record.
+
+    Attributes:
+        table_index: Zero-based position in the record.
+        row_count: Grid height in rows.
+        column_count: Grid width in columns.
+        cells: Extracted cells with their spans.
+        bounding_box: Optional outer bounds in source coordinates.
+    """
 
     table_index: int = Field(ge=0)
     row_count: int = Field(ge=0)

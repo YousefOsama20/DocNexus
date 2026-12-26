@@ -7,14 +7,23 @@ StorageName = Annotated[str, Field(min_length=1, max_length=255, pattern=r"^[^/\
 
 
 class NLPFileRequest(BaseModel):
-    """Select a stored upload by its returned filename."""
+    """Select a stored upload for preprocessing.
+
+    Attributes:
+        file_id: Returned filename with no path components.
+    """
 
     model_config = ConfigDict(extra="forbid")
     file_id: StorageName
 
 
 class NLPTextRequest(BaseModel):
-    """Supply one raw text record and an optional evidence identifier."""
+    """Supply one raw text record for preprocessing.
+
+    Attributes:
+        text: Text to annotate.
+        document_id: Evidence identifier of 1 to 255 characters, defaulting to inline.
+    """
 
     model_config = ConfigDict(extra="forbid")
     text: str

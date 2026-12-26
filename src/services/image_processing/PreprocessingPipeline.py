@@ -23,26 +23,32 @@ class PreprocessingPipeline:
         self.settings = settings
 
     def process(self, image, orientation=None, detect_perspective=True):
-        """Analyze the input and apply configured OCR preprocessing.
-
-        Measure input quality even when preprocessing is disabled. When enabled, convert
-        to grayscale, conditionally rectify and rotate the document, adjust contrast or
-        thresholding, and upscale smaller inputs within configured limits.
+        """Prepare an image for OCR and track each geometric transformation.
 
         Args:
-            image: Nonempty grayscale or BGR source image.
-            orientation: Optional callable returning the clockwise correction in degrees
-                for a grayscale image. Only 90, 180, and 270 trigger rotation.
-            detect_perspective: Whether to search for a document outline when
-                perspective correction is enabled.
+            image: Nonempty grayscale or BGR image.
+            orientation: Optional callback returning clockwise correction in degrees.
+                Only 90, 180 and 270 trigger rotation.
+            detect_perspective: Whether to search for an outline when perspective
+                correction is enabled.
 
         Returns:
-            A PreprocessedImage containing the resulting pixels, coordinate mapper,
-            input quality, and operations applied.
+            Processed pixels, inverse coordinate mapper, input quality measurements and
+            operation names.
 
         Raises:
-            ValueError: If perspective rectification produces invalid dimensions or
-                exceeds the pixel limit.
+            ValueError: If perspective correction produces invalid dimensions or exceeds
+                the pixel budget.
+
+        Notes:
+            Measure quality even when transformations are disabled. Otherwise rectify
+            and rotate as configured, deskew angles of at least half a degree and choose
+            adaptive thresholding or contrast enhancement from input quality. Enlarge
+            small images by at most two times within the pixel budget.
+
+        Examples:
+            result = PreprocessingPipeline(settings).process(image)
+            original = result.mapper.to_original([[10, 20], [30, 40]])
         """
         settings = self.settings
         quality = ImageQualityAnalyzer.analyze(

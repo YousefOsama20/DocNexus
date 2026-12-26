@@ -24,23 +24,30 @@ class JobStore:
     """Persist project-scoped processing jobs and recoverable checkpoints.
 
     Attributes:
-            controller: Controller used to load and chunk uploaded documents.
-            project: Directory containing the job database and locks.
+        controller: Controller used to load and chunk uploaded documents.
+        project: Directory containing the job database and locks.
     """
     def __init__(self, project_id):
-        """Initialize project-specific job storage.
+        """Initialize the project controller and job storage directory.
 
         Args:
-                project_id: Project storage identifier.
+            project_id: Project storage identifier.
+
+        Raises:
+            ValueError: If the identifier is invalid.
+            OSError: If the project directory cannot be created.
         """
         self.controller = ProcessController(project_id)
         self.project = Path(self.controller.project_path)
 
     def connect(self):
-        """Open the jobs database and initialize its table if needed.
+        """Open the project job database and initialize its table if needed.
 
         Returns:
-                An open SQLite connection configured to return named rows.
+            Open SQLite connection with named rows. The caller must close it.
+
+        Raises:
+            sqlite3.Error: If database initialization fails.
         """
         db = sqlite3.connect(self.project / ".jobs.sqlite3", timeout=30)
         db.row_factory = sqlite3.Row
@@ -53,16 +60,17 @@ class JobStore:
         return db
 
     def source_digest(self, file_id):
-        """Compute the SHA-256 digest of the source file in bounded chunks.
+        """Hash the stored source in one-MiB chunks.
 
         Args:
-                file_id: Stored file identifier.
+            file_id: Stored file identifier.
 
         Returns:
-                The hexadecimal SHA-256 digest.
+            Hexadecimal SHA-256 digest.
 
         Raises:
-                FileNotFoundError: If the source loader or file is missing.
+            FileNotFoundError: If the loader or file is missing.
+            OSError: If the source cannot be read.
         """
         loader = self.controller.get_file_loader(file_id)
         if loader is None or not Path(loader.file_path).is_file():
@@ -75,10 +83,13 @@ class JobStore:
 
     def settings_digest(self):
         # Only settings that affect the processing output determine job identity.
-        """Hash processing settings that contribute to job identity.
+        """Hash the application settings used for job identity.
 
         Returns:
-                The hexadecimal SHA-256 digest of sorted serialized settings.
+            Hexadecimal SHA-256 digest of sorted JSON settings.
+
+        Notes:
+            Exclude application name, version and asynchronous dispatch mode.
         """
         settings = self.controller.app_settings.model_dump(
             mode="json", exclude={"PROCESSING_ASYNC", "APP_NAME", "APP_VERSION"},
@@ -86,20 +97,22 @@ class JobStore:
         return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
 
     def create(self, request):
-        """Create a queued job if its deterministic identifier is new.
-
-        Hash the request options, source digest, and settings digest to reuse
-            equivalent jobs.
+        """Create a queued job or reuse an equivalent job.
 
         Args:
-                request: Processing request containing the source and chunking
-                options.
+            request: Processing request with source identifier and chunking options.
 
         Returns:
-                The deterministic job identifier.
+            Deterministic job identifier.
 
         Raises:
-                FileNotFoundError: If the source file is missing.
+            FileNotFoundError: If the source loader or file is missing.
+            OSError: If the source cannot be read.
+            sqlite3.Error: If the insert fails.
+
+        Notes:
+            Hash request options except do_reset together with source and settings
+            digests. An existing job keeps its status and checkpoints.
         """
         options = request.model_dump(exclude={"do_reset"})
         options["source_digest"] = self.source_digest(request.file_id)
@@ -111,16 +124,18 @@ class JobStore:
         return job_id
 
     def get(self, job_id):
-        """Read a persistent job and deserialize its result when available.
+        """Read a job and deserialize its result when available.
 
         Args:
-                job_id: Persistent job identifier.
+            job_id: Persistent job identifier.
 
         Returns:
-                A validated ProcessingJob instance.
+            Validated job state with its latest checkpoint.
 
         Raises:
-                FileNotFoundError: If no matching job exists.
+            FileNotFoundError: If the job is absent.
+            sqlite3.Error: If the query fails.
+            ValidationError: If stored state or result data is invalid.
         """
         with closing(self.connect()) as db:
             row = db.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
@@ -132,16 +147,17 @@ class JobStore:
         )
 
     def retry(self, job_id):
-        """Reset a failed job to queued status while preserving checkpoints.
+        """Requeue a failed job and clear its error while retaining checkpoints.
 
         Args:
-                job_id: Persistent job identifier.
+            job_id: Persistent job identifier.
 
         Returns:
-                The current job state after the update.
+            Current job state, including unchanged state for other statuses.
 
         Raises:
-                FileNotFoundError: If the job does not exist.
+            FileNotFoundError: If the job is absent.
+            sqlite3.Error: If the update or lookup fails.
         """
         with closing(self.connect()) as db, db:
             db.execute("UPDATE jobs SET status='queued', error=NULL, updated=? WHERE job_id=? AND status='failed'",
@@ -150,15 +166,18 @@ class JobStore:
 
     def run(self, job_id):
         # An OS-backed lock releases automatically if a worker exits mid-job.
-        """Execute a job while holding a nonblocking per-job file lock.
-
-        Return immediately if another worker holds the lock.
+        """Execute eligible work under a nonblocking per-job file lock.
 
         Args:
-                job_id: Persistent job identifier.
+            job_id: Persistent job identifier.
 
         Raises:
-                FileNotFoundError: If the job does not exist.
+            FileNotFoundError: If the job is absent.
+            sqlite3.Error: If the job lookup or state update fails.
+
+        Notes:
+            Return immediately if another worker holds the lock. Processing failures are
+            recorded in the job state.
         """
         self.get(job_id)
         try:
@@ -168,14 +187,18 @@ class JobStore:
             return
 
     def _run_locked(self, job_id):
-        """Claim and execute a queued or running job under its acquired lock.
-
-        Verify source and settings digests, reuse saved parsing and
-            preprocessing stages, and persist the final chunks. Record a
-            generic failure signal if processing raises an exception.
+        """Claim and execute queued or interrupted work under the acquired lock.
 
         Args:
-                job_id: Persistent job identifier.
+            job_id: Persistent job identifier.
+
+        Raises:
+            sqlite3.Error: If the claim or failure update cannot be persisted.
+
+        Notes:
+            Increment attempts on claim. Check source and settings digests before
+            reusing parsed and preprocessed checkpoints. Persist the final document and
+            chunks or record processing_failed at the last successful checkpoint.
         """
         with closing(self.connect()) as db, db:
             claim = db.execute("UPDATE jobs SET status='running', attempts=attempts+1, updated=? "
@@ -214,12 +237,18 @@ class JobStore:
                            (time.time(), job_id))
 
     def save(self, job_id, stage, data):
-        """Persist a serialized processing stage and advance its checkpoint.
+        """Commit a serialized stage and advance the checkpoint.
 
         Args:
-                job_id: Persistent job identifier.
-                stage: Parsed, preprocessed, or completed checkpoint name.
-                data: Serialized JSON payload for the stage.
+            job_id: Persistent job identifier.
+            stage: One of parsed, preprocessed or completed.
+            data: JSON payload for the stage.
+
+        Raises:
+            sqlite3.Error: If the update fails.
+
+        Notes:
+            Completion also sets the job status. Unknown stage names trigger no update.
         """
         with closing(self.connect()) as db, db:
             if stage == "completed":

@@ -102,26 +102,24 @@ def _covered_by_native(ocr_block, native_blocks):
 
 
 def load_pdf(file_path: str) -> list[Document]:
-    """Extract native text and optionally supplement scanned or hybrid pages with OCR.
-
-    Serialize PDF access with a process-local lock. Attempt OCR on pages with empty
-    native text or embedded images up to the configured page limit. Append recognized
-    text after removing spatial and textual duplicates of native blocks.
+    """Extract native PDF text and tables and supplement eligible pages with OCR.
 
     Args:
         file_path: Path to the PDF file.
 
     Returns:
-        One document per page containing the page text, native blocks, dimensions, and
-        OCR metadata when applicable.
+        One document per page with native blocks, dimensions, tables and applicable OCR
+        metadata.
 
     Raises:
-        FileNotFoundError: If PyMuPDF cannot locate the input file.
-        pymupdf.FileDataError: If PyMuPDF cannot open the input as a document.
+        FileNotFoundError: If PyMuPDF cannot locate the file.
+        pymupdf.FileDataError: If the input cannot be opened as a PDF.
+        ValueError: If the PDF requires a password or OCR rejects the input.
 
     Notes:
-        Evidence polygons from OCR use unrotated PDF points even when the rendered page
-        is rotated.
+        Serialize PDF access with a process-local lock. Attempt OCR on empty or
+        image-bearing pages up to the configured limit. Filter native duplicates before
+        appending recognized text. Table and OCR coordinates use unrotated PDF points.
     """
     settings = get_settings()
     service = OCRService(settings)

@@ -5,10 +5,24 @@ from models.schemas.PreprocessedDocument import Block, Mapping
 
 
 class EvidenceMapper:
-    """Compose local edits against original character intervals."""
+    """Track original character intervals through successive edits.
+
+    Attributes:
+        text: Current text after all edits.
+        raw_length: Original character count.
+        origins: Raw start, end and ambiguity for each current character.
+        operations: Names of edits that changed the text.
+    """
 
     def __init__(self, text: str) -> None:
-        """Initialize identity evidence for a single record."""
+        """Initialize one-to-one character mappings for a record.
+
+        Args:
+            text: Original unmodified text.
+
+        Raises:
+            TypeError: If the input is not a string.
+        """
         if not isinstance(text, str):
             raise TypeError("Expected text")
         self.text = text
@@ -17,7 +31,27 @@ class EvidenceMapper:
         self.operations: list[str] = []
 
     def edit(self, name: str, pattern: str, transform: Callable[[regex.Match], str]) -> None:
-        """Apply nonoverlapping replacements without diffing repeated strings."""
+        """Apply nonoverlapping substitutions to the text and its origins.
+
+        Args:
+            name: Operation name recorded when text changes.
+            pattern: Regular expression matching nonempty ranges.
+            transform: Callback returning replacement text for each match.
+
+        Raises:
+            regex.error: If the expression is invalid.
+            IndexError: If a changed empty match has no source character.
+
+        Notes:
+            Preserve individual origins for equal-length digit conversions. For other
+            replacements, associate every new character with the full affected interval
+            and mark it ambiguous.
+
+        Examples:
+            mapper = EvidenceMapper("Total ١٢")
+            mapper.edit("digits", r"[٠-٩]", lambda m: str(int(m[0])))
+            assert mapper.text == "Total 12"
+        """
         pieces, origins = [], []
         pos = 0
         for match in regex.finditer(pattern, self.text):
@@ -39,7 +73,12 @@ class EvidenceMapper:
             self.origins = origins
 
     def mappings(self) -> list[Mapping]:
-        """Compress contiguous exact runs and retain deleted intervals."""
+        """Compress adjacent exact origins into runs.
+
+        Returns:
+            Ordered mappings with zero-width normalized intervals for deleted source
+            text.
+        """
         runs: list[Mapping] = []
         cursor = 0
         for i, (a, b, uncertain) in enumerate(self.origins):
@@ -57,7 +96,19 @@ class EvidenceMapper:
         return runs
 
     def contributors(self, blocks: list[Block], start: int, end: int) -> list[Block]:
-        """Resolve overlapping evidence from the current block values."""
+        """Find source blocks that overlap a normalized interval.
+
+        Args:
+            blocks: Current blocks with raw offsets.
+            start: Inclusive normalized start.
+            end: Exclusive normalized end.
+
+        Returns:
+            Nonempty overlapping blocks sorted by raw start.
+
+        Raises:
+            ValueError: If the interval is empty, reversed or outside the text.
+        """
         if not 0 <= start < end <= len(self.origins):
             raise ValueError("Invalid normalized interval")
         a, b = self.origins[start][0], self.origins[end - 1][1]
@@ -68,5 +119,17 @@ class EvidenceMapper:
         )
 
     def references(self, blocks: list[Block], start: int, end: int) -> list[str]:
-        """Resolve all contributing blocks including uncertain candidates."""
+        """Resolve source identifiers for a normalized interval.
+
+        Args:
+            blocks: Evidence blocks, including ambiguous candidates.
+            start: Inclusive normalized start.
+            end: Exclusive normalized end.
+
+        Returns:
+            Block IDs in source offset order.
+
+        Raises:
+            ValueError: If the interval is empty, reversed or outside the text.
+        """
         return [x.block_id for x in self.contributors(blocks, start, end)]

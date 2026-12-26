@@ -12,13 +12,18 @@ app.conf.update(task_ignore_result=True, task_acks_late=True, task_reject_on_wor
 
 @app.task
 def process_job(project_id, job_id):
-    """Run a persistent processing job from a Celery worker.
+    """Execute a persistent job from a Celery worker.
 
     Args:
-            project_id: Project storage identifier.
-            job_id: Persistent job identifier.
+        project_id: Project storage identifier.
+        job_id: Persistent job identifier.
 
     Raises:
-            FileNotFoundError: If the job does not exist.
+        FileNotFoundError: If the job is absent.
+        ValueError: If the project identifier is invalid.
+        sqlite3.Error: If job storage fails.
+
+    Notes:
+        The job database holds the result and failure state.
     """
     JobStore(project_id).run(job_id)

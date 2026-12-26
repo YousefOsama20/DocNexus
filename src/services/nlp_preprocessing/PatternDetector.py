@@ -2,7 +2,11 @@ import regex
 
 
 class PatternDetector:
-    """Find business candidates without modifying text."""
+    """Find potential business values without changing the input.
+
+    Attributes:
+        rules: Case-insensitive expressions keyed by candidate type.
+    """
 
     identifier = r"(?:\h+(?:number|no|id|رقم)\b\.?)?(?:[ #:/-]+|(?=\d))\w+(?:[-./]\w+)*"
     patterns = {
@@ -21,10 +25,29 @@ class PatternDetector:
     patterns["currency"] = rf"[-−]?{unit}\h*{amount}|{amount}\h*{unit}"
 
     def __init__(self, extra: dict[str, str] | None = None) -> None:
-        """Compile built-in and configured expressions once per pipeline."""
+        """Compile built-in patterns and optional overrides.
+
+        Args:
+            extra: Additional expressions keyed by type. Matching names replace built-in
+                rules.
+
+        Raises:
+            regex.error: If an expression cannot be compiled.
+        """
         self.rules = {k: regex.compile(v, regex.I) for k, v in (self.patterns | (extra or {})).items()}
 
     def detect(self, text: str) -> list[tuple[int, int, str]]:
-        """Return ordered, potentially overlapping matches."""
+        """Find nonempty candidate matches across all rules.
+
+        Args:
+            text: Text to scan.
+
+        Returns:
+            Sorted tuples of inclusive start, exclusive end and type. Different rules
+            may overlap.
+
+        Raises:
+            TimeoutError: If a rule exceeds its two-second search budget.
+        """
         return sorted((m.start(), m.end(), k) for k, rule in self.rules.items()
                       for m in rule.finditer(text, timeout=2) if m[0])

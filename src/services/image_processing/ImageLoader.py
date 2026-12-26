@@ -9,22 +9,24 @@ class ImageLoader:
     """Decode image frames into a consistent format for document processing."""
     @classmethod
     def load(cls, file_path: str, settings=None):
-        """Decode frames lazily, apply EXIF orientation, and flatten transparency onto
-        white.
+        """Decode image frames lazily in display orientation.
 
         Args:
-            file_path: Path to an image supported by Pillow.
-            settings: Optional settings supplying frame and pixel limits. Defaults to
+            file_path: Path to a Pillow-compatible image.
+            settings: Optional settings for frame and pixel limits, defaulting to
                 application settings.
 
         Yields:
-            Dictionaries containing one-based page_number, BGR image, width, and height
-            after orientation.
+            Dictionaries with one-based page_number, BGR image, width and height after
+            EXIF orientation.
 
         Raises:
             OSError: If Pillow cannot open or decode the file.
-            ValueError: If the frame count exceeds PDF_MAX_OCR_PAGES or a frame exceeds
-                IMAGE_MAX_PIXELS.
+            ValueError: If the frame count or source pixel count exceeds its configured
+                limit.
+
+        Notes:
+            Composite transparent pixels over white.
         """
         settings = settings or get_settings()
         with Image.open(file_path) as image:

@@ -18,17 +18,18 @@ class ProjectController(BaseController):
         """Resolve a project directory and create it if absent.
 
         Args:
-            project_id: Identifier joined to the upload storage root.
+            project_id: Single project name without path separators or colons.
 
         Returns:
-            The resolved storage path as a string.
+            Project directory path.
 
         Raises:
+            ValueError: If the name is empty, is a dot segment or contains a separator
+                or colon.
             OSError: If the directory cannot be created.
 
         Notes:
-            The identifier is joined directly to the storage root. Callers are
-            responsible for any path or authorization checks.
+            Callers must enforce project access permissions.
         """
         if not project_id or project_id in {'.', '..'} or any(c in project_id for c in '/\\:'):
             raise ValueError("Invalid project identifier")

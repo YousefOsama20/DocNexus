@@ -3,14 +3,13 @@ from .nlp import StorageName
 from typing import Optional
 
 class ProcessRequest(BaseModel):
-    """Represent the request body for uploaded-file processing.
+    """Specify the source and chunking options for file processing.
 
     Attributes:
-        file_id: Stored file identifier returned by the upload endpoint.
-        chunk_size: Optional target chunk length in characters, defaulting to 100.
-        overlap_size: Optional target overlap in characters, defaulting to 20.
-        do_reset: Optional reset field, defaulting to zero. Currently unused by the
-            endpoint.
+        file_id: Stored filename returned by upload.
+        chunk_size: Positive target length in characters.
+        overlap_size: Nonnegative overlap strictly smaller than chunk_size.
+        do_reset: Legacy reset option ignored by processing and job identity.
     """
     file_id: StorageName
     chunk_size: int = Field(default=100, gt=0)
@@ -19,13 +18,13 @@ class ProcessRequest(BaseModel):
 
     @model_validator(mode='after')
     def check_overlap(self):
-        """Validate that chunk overlap is strictly smaller than chunk size.
+        """Validate the overlap against the chunk size.
 
         Returns:
-                The validated request instance.
+            Validated request instance.
 
         Raises:
-                ValueError: If overlap is greater than or equal to chunk size.
+            ValueError: If overlap is greater than or equal to chunk size.
         """
         if self.overlap_size >= self.chunk_size:
             raise ValueError('Overlap must be smaller than chunk size')

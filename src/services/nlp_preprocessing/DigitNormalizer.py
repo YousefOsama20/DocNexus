@@ -6,5 +6,9 @@ class DigitNormalizer:
 
     @staticmethod
     def apply(source: EvidenceMapper) -> None:
-        """Leave signs, punctuation and units intact."""
+        """Convert Arabic-Indic and Eastern Arabic-Indic digits to ASCII in place.
+
+        Args:
+            source: Evidence mapper whose digit offsets are preserved.
+        """
         source.edit("digits", r"[٠-٩۰-۹]", lambda m: str(int(m[0])))
