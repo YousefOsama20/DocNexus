@@ -2,6 +2,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from models.enums.DocumentKind import DocumentKind
+
 from .PreprocessedDocument import PreprocessedDocument
 
 
@@ -22,6 +24,7 @@ class ProcessingJob(BaseModel):
     Attributes:
         job_id: Deterministic job identifier.
         file_id: Source upload identifier.
+        document_type: Type selected when submitting the job.
         status: Current execution state.
         checkpoint: Last persisted processing stage.
         attempts: Number of execution claims.
@@ -30,6 +33,7 @@ class ProcessingJob(BaseModel):
     """
     job_id: str
     file_id: str
+    document_type: DocumentKind = DocumentKind.DOCUMENT
     status: Literal["queued", "running", "completed", "failed"]
     checkpoint: Literal["pending", "parsed", "preprocessed", "completed"]
     attempts: int

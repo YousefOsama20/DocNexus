@@ -3,9 +3,10 @@ import hashlib
 import pymupdf
 import pytest
 from docx import Document
+
+from models.schemas.PreprocessedDocument import Block
 from services.document_processing.ParserFactory import get_parser
 from services.nlp_preprocessing.EvidenceMapper import EvidenceMapper
-from models.schemas.PreprocessedDocument import Block
 
 
 def upload(client, name, contents, mime="text/plain"):
@@ -118,7 +119,7 @@ def test_job_idempotency_and_checkpoint_retry(api_client, monkeypatch):
     from controllers.ProcessController import ProcessController
 
     file_id = upload(api_client, "invoice.txt", b"Invoice 123").json()["file_id"]
-    options = {"file_id": file_id}
+    options = {"file_id": file_id, "document_type": "national_id_card"}
     original = ProcessController.process_file_content
 
     def fail(*args, **kwargs):
@@ -143,6 +144,8 @@ def test_job_idempotency_and_checkpoint_retry(api_client, monkeypatch):
     result = api_client.post(url + "/retry").json()
     assert result["status"] == "completed"
     assert result["attempts"] == 2
+    assert result["document_type"] == result["result"]["document"]["document_type"] == "national_id_card"
+    assert result["result"]["chunks"][0]["metadata"]["document_type"] == "national_id_card"
     assert result["result"]["document"]["pages"][0]["raw_text"] == "Invoice 123"
     assert api_client.get(url).json() == result
     assert api_client.post("/api/v1/data/jobs/demo", json=options).json() == result
@@ -156,8 +159,9 @@ def test_ocr_reading_order_survives_coordinate_mapping(api_client, monkeypatch):
         monkeypatch: Fixture for replacing OCR inference.
     """
     import numpy as np
-    from models.schemas.OCRBlock import OCRBlock
+
     from helpers.config import get_settings
+    from models.schemas.OCRBlock import OCRBlock
     from services.ocr.OCRService import OCRService, reading_text
     from services.ocr.providers.TesseractProvider import TesseractProvider
 
@@ -205,9 +209,9 @@ def test_celery_task_uses_persistent_job(api_client, monkeypatch):
         monkeypatch: Pytest patching fixture unused by this test.
     """
     pytest.importorskip("celery")
-    from services.document_processing.Worker import process_job
-    from services.document_processing.Jobs import JobStore
     from routes.schemes.data import ProcessRequest
+    from services.document_processing.Jobs import JobStore
+    from services.document_processing.Worker import process_job
 
     file_id = upload(api_client, "worker.txt", b"Invoice 456").json()["file_id"]
     store = JobStore("demo")

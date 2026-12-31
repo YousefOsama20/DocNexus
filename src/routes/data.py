@@ -1,23 +1,31 @@
 import hashlib
 import logging
-import sqlite3
-from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Annotated
 
 import aiofiles
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
+from controllers import DataController, ProcessController, ProjectController
 from helpers.config import Settings, get_settings
-from controllers import DataController, ProjectController, ProcessController
 from models import ResponseSignal
-from services.document_processing.UploadValidation import InvalidUpload, validate_payload
-from .schemes.data import ProcessRequest
-from services.document_processing.Jobs import JobStore
+from models.database.connection import local_sessions
+from models.database.models import LocalDocument
 from models.schemas.ProcessingJob import ProcessingJob
+from services.document_processing import Postgres
+from services.document_processing.Jobs import JobStore
+from services.document_processing.UploadValidation import (
+    InvalidUpload,
+    validate_payload,
+)
+
+from .schemes.data import ProcessRequest
 from .schemes.nlp import StorageName
 
 logger = logging.getLogger(f"docnexus.{__name__}")
@@ -25,28 +33,12 @@ data_router = APIRouter(prefix="/api/v1/data", tags=["api_v1", "data"])
 
 
 def metadata_db(project: Path):
-    """Open the project catalog and create its documents table if needed.
-
-    Args:
-        project: Directory containing the SQLite catalog.
-
-    Returns:
-        Open connection configured for named rows. The caller must close it.
-
-    Raises:
-        sqlite3.Error: If the database or table cannot be opened or initialized.
-    """
-    connection = sqlite3.connect(project / ".documents.sqlite3", timeout=30)
-    connection.row_factory = sqlite3.Row
-    connection.execute("""CREATE TABLE IF NOT EXISTS documents (
-        file_id TEXT PRIMARY KEY, sha256 TEXT UNIQUE NOT NULL,
-        filename TEXT NOT NULL, content_type TEXT NOT NULL, size INTEGER NOT NULL,
-        stored_at TEXT NOT NULL, relative_path TEXT NOT NULL
-    )""")
-    return connection
+    """Prepare the local catalog session factory for a project directory."""
+    return local_sessions(project / ".documents.sqlite3", LocalDocument)
 
 
-def store_validated(project, staged, destination, file_id, filename, mime, size, digest):
+def store_validated(project, staged, destination, file_id, filename, mime, size, digest,
+                    project_id, database_url):
     """Validate and persist a staged upload with project-local deduplication.
 
     Args:
@@ -58,6 +50,8 @@ def store_validated(project, staged, destination, file_id, filename, mime, size,
         mime: Declared MIME type.
         size: Actual byte count.
         digest: SHA-256 digest of the staged bytes.
+        project_id: Project scope for the database.
+        database_url: Optional PostgreSQL connection URL.
 
     Returns:
         Catalog record and a flag indicating reuse of an existing file.
@@ -65,39 +59,47 @@ def store_validated(project, staged, destination, file_id, filename, mime, size,
     Raises:
         InvalidUpload: If payload validation fails.
         OSError: If file operations fail.
-        sqlite3.Error: If the catalog transaction fails.
+        SQLAlchemyError: If the catalog transaction fails.
         ValueError: If the destination lies outside the project.
 
     Notes:
-        Use an immediate SQLite transaction to serialize digest checks. Replace stale
+        PostgreSQL commits metadata and bytes in a single transaction.
+        SQLite uses an immediate transaction to serialize digest checks. Replace stale
         entries for missing files. Remove the moved file if committing fails.
     """
     validate_payload(staged, mime)
-    with closing(metadata_db(project)) as db:
-        db.execute("BEGIN IMMEDIATE")
-        prior = db.execute("SELECT * FROM documents WHERE sha256 = ?", (digest,)).fetchone()
-        if prior and (project / prior["relative_path"]).is_file():
-            return dict(prior), True
-        if prior:
-            db.execute("DELETE FROM documents WHERE sha256 = ?", (digest,))
-        record = (file_id, digest, filename, mime, size,
-                  datetime.now(timezone.utc).isoformat(), str(destination.relative_to(project)))
-        moved = False
-        try:
-            db.execute("INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?)", record)
+    if database_url:
+        return Postgres.store_upload(
+            database_url, project_id, staged, file_id, filename, mime, size, digest
+        )
+    moved = False
+    try:
+        with metadata_db(project).begin() as db:
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            prior = db.scalar(select(LocalDocument).where(LocalDocument.sha256 == digest))
+            if prior and (project / prior.relative_path).is_file():
+                return {"file_id": prior.file_id, "sha256": digest}, True
+            if prior:
+                db.delete(prior)
+                db.flush()
+            db.add(LocalDocument(
+                file_id=file_id, sha256=digest, filename=filename, content_type=mime,
+                size=size, stored_at=datetime.now(timezone.utc).isoformat(),
+                relative_path=str(destination.relative_to(project)),
+            ))
+            db.flush()
             staged.replace(destination)
             moved = True
-            db.commit()
-        except BaseException:
-            if moved:
-                destination.unlink(missing_ok=True)
-            raise
-        return dict(db.execute("SELECT * FROM documents WHERE file_id = ?", (file_id,)).fetchone()), False
+    except BaseException:
+        if moved:
+            destination.unlink(missing_ok=True)
+        raise
+    return {"file_id": file_id, "sha256": digest}, False
 
 
 @data_router.post("/upload/{project_id}")
 async def upload_data(project_id: StorageName, file: UploadFile,
-                      app_settings: Settings = Depends(get_settings)):
+                      app_settings: Annotated[Settings, Depends(get_settings)]):
     """Stream and store a multipart upload in project storage.
 
     Args:
@@ -140,10 +142,13 @@ async def upload_data(project_id: StorageName, file: UploadFile,
             record, duplicate = await run_in_threadpool(
                 store_validated, project, staged, destination, file_id,
                 file.filename or "", file.content_type, size, digest.hexdigest(),
+                project_id, app_settings.DOCNEXUS_DATABASE_URL,
             )
         return {"signal": ResponseSignal.FILE_UPLOAD_SUCCESS.value,
                 "file_id": record["file_id"], "sha256": record["sha256"],
                 "duplicate": duplicate}
+    except SQLAlchemyError:
+        raise
     except InvalidUpload as error:
         return JSONResponse(status_code=400, content={"signal": str(error)})
     except Exception as error:
@@ -162,15 +167,22 @@ def document_metadata(project_id: StorageName, file_id: StorageName):
         file_id: Stored file identifier.
 
     Returns:
-        Catalog metadata including the digest and relative path, or a 404 JSON response.
+        Catalog metadata including the digest, or a 404 JSON response.
 
     Raises:
-        sqlite3.Error: If the catalog query fails.
+        SQLAlchemyError: If the catalog query fails.
         OSError: If the project directory cannot be created.
     """
-    project = Path(ProjectController().get_project_path(project_id))
-    with closing(metadata_db(project)) as db:
-        record = db.execute("SELECT * FROM documents WHERE file_id = ?", (file_id,)).fetchone()
+    url = get_settings().DOCNEXUS_DATABASE_URL
+    if url:
+        record = Postgres.metadata(url, project_id, file_id)
+    else:
+        project = Path(ProjectController().get_project_path(project_id))
+        with metadata_db(project)() as db:
+            local = db.get(LocalDocument, file_id)
+            record = None if local is None else {
+                column.name: getattr(local, column.name) for column in LocalDocument.__table__.columns
+            }
     if record is None:
         return JSONResponse(status_code=404, content={"signal": ResponseSignal.FILE_NOT_FOUND.value})
     return dict(record)
@@ -193,13 +205,14 @@ def process_endpoint(project_id: StorageName, process_request: ProcessRequest):
     """
     controller = ProcessController(project_id)
     try:
-        loader = controller.get_file_loader(process_request.file_id)
-        if loader is None or not Path(loader.file_path).is_file():
-            return JSONResponse(status_code=404, content={"signal": ResponseSignal.FILE_NOT_FOUND.value})
         chunks = controller.process_file(
             file_id=process_request.file_id, chunk_size=process_request.chunk_size,
-            overlap_size=process_request.overlap_size,
+            overlap_size=process_request.overlap_size, document_type=process_request.document_type,
         )
+    except FileNotFoundError:
+        return JSONResponse(status_code=404, content={"signal": ResponseSignal.FILE_NOT_FOUND.value})
+    except SQLAlchemyError:
+        raise
     except Exception as error:
         logger.error("Processing failed error_type=%s", type(error).__name__)
         return JSONResponse(status_code=422, content={"signal": ResponseSignal.PROCESSING_FAILED.value})
@@ -218,7 +231,7 @@ def dispatch_job(project_id, job_id, store):
     Raises:
         HTTPException: If queue submission fails.
         FileNotFoundError: If the synchronous job is missing.
-        sqlite3.Error: If job storage fails.
+        SQLAlchemyError: If job storage fails.
     """
     if get_settings().PROCESSING_ASYNC:
         from services.document_processing.Worker import process_job
@@ -243,7 +256,7 @@ def create_job(project_id: StorageName, request: ProcessRequest):
 
     Raises:
         HTTPException: If the upload is missing or queue submission fails.
-        sqlite3.Error: If job storage fails.
+        SQLAlchemyError: If job storage fails.
 
     Notes:
         A completed job can be reused. A synchronous processing failure is recorded in
@@ -272,7 +285,7 @@ def job_status(project_id: StorageName, job_id: str):
 
     Raises:
         HTTPException: If the job is missing.
-        sqlite3.Error: If job storage fails.
+        SQLAlchemyError: If job storage fails.
     """
     try:
         return JobStore(project_id).get(job_id)
@@ -293,7 +306,7 @@ def retry_job(project_id: StorageName, job_id: str):
 
     Raises:
         HTTPException: If the job is missing or queue submission fails.
-        sqlite3.Error: If job storage fails.
+        SQLAlchemyError: If job storage fails.
     """
     store = JobStore(project_id)
     try:

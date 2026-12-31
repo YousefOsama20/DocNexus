@@ -2,6 +2,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from models.enums.DocumentKind import DocumentKind
 
 StorageName = Annotated[str, Field(min_length=1, max_length=255, pattern=r"^[^/\\:\x00-\x1f]*[^/\\:\x00-\x1f. ]$")]
 
@@ -11,10 +12,12 @@ class NLPFileRequest(BaseModel):
 
     Attributes:
         file_id: Returned filename with no path components.
+        document_type: Caller-selected type for this upload.
     """
 
     model_config = ConfigDict(extra="forbid")
     file_id: StorageName
+    document_type: DocumentKind = DocumentKind.DOCUMENT
 
 
 class NLPTextRequest(BaseModel):

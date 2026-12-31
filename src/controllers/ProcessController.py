@@ -1,19 +1,24 @@
 import logging
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from langchain_core.documents import Document
-from models.schemas.PreprocessedDocument import PreprocessedDocument
-from services.nlp_preprocessing.NLPPreprocessingPipeline import NLPPreprocessingPipeline
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from models import ProcessingEnum, ProcessingEnumGroup
+from models.enums.DocumentKind import DocumentKind
+from models.schemas.PreprocessedDocument import PreprocessedDocument
+from services.document_processing import Postgres
 from services.document_processing.ParserFactory import get_parser
-from services.document_processing.parsers.EmailAttachmentProcessor import load_email_with_attachments
+from services.document_processing.parsers.EmailAttachmentProcessor import (
+    load_email_with_attachments,
+)
+from services.nlp_preprocessing.NLPPreprocessingPipeline import NLPPreprocessingPipeline
 
 from .BaseController import BaseController
 from .DataController import DataController
 from .ProjectController import ProjectController
-
 
 logger = logging.getLogger(f"docnexus.{__name__}")
 
@@ -89,10 +94,10 @@ class ProcessController(BaseController):
             file_id: Stored filename within the current project.
 
         Returns:
-            Loader records including parsed attachments, or an empty list for an invalid
-            name or unsupported suffix.
+            Loader records including parsed attachments.
 
         Raises:
+            FileNotFoundError: If the upload or its parser is missing.
             OSError: If the selected file cannot be opened.
             ValueError: If the selected parser rejects the input.
 
@@ -101,13 +106,36 @@ class ProcessController(BaseController):
         """
         loader = self.get_file_loader(file_id=file_id)
         if loader is None:
-            return []
-        extension = self.get_file_extension(file_id).lower()
-        logger.debug("Loading document file_id=%r extension=%r", file_id, extension)
-        if extension in {
-            ProcessingEnum.EML.value,
-            ProcessingEnum.MSG.value,
-        }:
+            raise FileNotFoundError(file_id)
+        url = self.app_settings.DOCNEXUS_DATABASE_URL
+        if not url:
+            if not Path(loader.file_path).is_file():
+                raise FileNotFoundError(file_id)
+            return self._load_records(loader)
+
+        content = Postgres.read_upload(url, self.project_id, file_id)
+        with TemporaryDirectory(prefix="docnexus-parse-") as directory:
+            path = Path(directory) / file_id
+            path.write_bytes(content)
+            records = self._load_records(get_parser(str(path)))
+            for record in records:
+                for key in ("source", "document_id", "parent_document_id"):
+                    value = record.metadata.get(key)
+                    if isinstance(value, str) and value.startswith(str(path)):
+                        record.metadata[key] = file_id + value[len(str(path)):]
+            return records
+
+    def _load_records(self, loader):
+        """Load native records and resolve nested attachments for email files.
+
+        Args:
+            loader: Parser bound to the source path.
+
+        Returns:
+            Source records in loader order, including supported email attachments.
+        """
+        extension = self.get_file_extension(loader.file_path).lower()
+        if extension in {ProcessingEnum.EML.value, ProcessingEnum.MSG.value}:
             return load_email_with_attachments(loader.file_path, DataController().validate_file)
         return loader.load()
 
@@ -121,25 +149,29 @@ class ProcessController(BaseController):
             Preprocessed document with one page per loader record.
 
         Raises:
+            FileNotFoundError: If the upload or its parser is missing.
             OSError: If the selected file cannot be opened.
             ValueError: If a parser rejects the input.
             TimeoutError: If a pattern exceeds its search limit.
         """
         return NLPPreprocessingPipeline(self.app_settings).process(self.get_file_content(file_id), file_id)
 
-    def process_file(self, file_id: str, chunk_size: int = 100, overlap_size: int = 20):
+    def process_file(self, file_id: str, chunk_size: int = 100, overlap_size: int = 20,
+                     document_type: DocumentKind = DocumentKind.DOCUMENT):
         """Load an upload, split its records and log the outcome.
 
         Args:
             file_id: Stored filename within the project.
             chunk_size: Target chunk length in characters.
             overlap_size: Target overlap in characters.
+            document_type: Caller-selected type for the resulting chunks.
 
         Returns:
             Document chunks or an empty list when no records are produced.
 
         Raises:
             ValueError: If a parser or the splitter rejects its input.
+            FileNotFoundError: If the source or parser is missing.
             OSError: If the source cannot be opened.
             TimeoutError: If an enabled pattern exceeds its search limit.
 
@@ -154,6 +186,7 @@ class ProcessController(BaseController):
                 file_id=file_id,
                 chunk_size=chunk_size,
                 overlap_size=overlap_size,
+                document_type=document_type,
             )
         except Exception as error:
             logger.error(
@@ -175,7 +208,8 @@ class ProcessController(BaseController):
         return chunks
 
     def process_file_content(self, file_content: list, file_id: str,
-                            chunk_size: int=100, overlap_size: int=20, preprocessed=None):
+                            chunk_size: int = 100, overlap_size: int = 20, preprocessed=None,
+                            document_type: DocumentKind = DocumentKind.DOCUMENT):
 
         """Split records into chunks and retain formatted metadata-only records.
 
@@ -185,6 +219,7 @@ class ProcessController(BaseController):
             chunk_size: Target length in characters.
             overlap_size: Character overlap smaller than the chunk size for API
                 requests.
+            document_type: Caller-selected type for all resulting chunks.
             preprocessed: Optional existing preprocessing result to reuse when NLP is
                 enabled.
 
@@ -216,6 +251,8 @@ class ProcessController(BaseController):
             parts = text_splitter.split_documents([document])
             if not parts and "format" in document.metadata:
                 parts = [document]
+            for part in parts:
+                part.metadata["document_type"] = document_type.value
             chunks.extend(parts)
         return chunks
 

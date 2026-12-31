@@ -1,10 +1,9 @@
-from pathlib import Path
-
 from langchain_core.documents import Document
 
 from helpers.NLPSettings import PublicNLPSettings
 from models.schemas.PreprocessedDocument import PreprocessedDocument
 from services.nlp_preprocessing.NLPPreprocessingPipeline import NLPPreprocessingPipeline
+
 from .BaseController import BaseController
 from .ProcessController import ProcessController
 
@@ -28,9 +27,6 @@ class NLPController(BaseController):
                 file.
         """
         controller = ProcessController(project_id)
-        loader = controller.get_file_loader(file_id)
-        if loader is None or not Path(loader.file_path).is_file():
-            raise FileNotFoundError
         return controller.preprocess_file(file_id)
 
     def preprocess_text(self, text: str, document_id: str) -> PreprocessedDocument:

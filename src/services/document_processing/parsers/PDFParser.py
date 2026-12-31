@@ -1,6 +1,4 @@
 import logging
-
-from ..Tables import pdf_tables
 import math
 import unicodedata
 from threading import Lock
@@ -12,6 +10,7 @@ from langchain_core.documents import Document
 from helpers.config import get_settings
 from services.ocr.OCRService import OCRService, reading_text
 
+from ..Tables import pdf_tables
 
 logger = logging.getLogger(f"docnexus.{__name__}")
 _pdf_lock = Lock()
@@ -101,6 +100,38 @@ def _covered_by_native(ocr_block, native_blocks):
     return False
 
 
+def _native_blocks(page):
+    """Retain native block text and summarize its most prominent typeface.
+
+    Args:
+        page: Open PyMuPDF page.
+
+    Returns:
+        Text blocks in parser order, with the largest nonblank span's style
+        when available. Both views share one text page without image bytes.
+    """
+    text_page = page.get_textpage(flags=pymupdf.TEXTFLAGS_BLOCKS)
+    styles = {}
+    for block in text_page.extractDICT()["blocks"]:
+        spans = (
+            span for line in block.get("lines", []) for span in line["spans"]
+            if span["text"].strip()
+        )
+        largest = max(spans, key=lambda span: span["size"], default=None)
+        if largest:
+            styles[block["number"]] = {
+                "font": largest["font"],
+                "font_size": largest["size"],
+                "bold": bool(largest["flags"] & pymupdf.TEXT_FONT_BOLD),
+                "italic": bool(largest["flags"] & pymupdf.TEXT_FONT_ITALIC),
+            }
+    return [
+        {"text": block[4], "bounding_box": list(block[:4]), **styles.get(block[5], {})}
+        for block in text_page.extractBLOCKS()
+        if block[6] == 0
+    ]
+
+
 def load_pdf(file_path: str) -> list[Document]:
     """Extract native PDF text and tables and supplement eligible pages with OCR.
 
@@ -119,7 +150,8 @@ def load_pdf(file_path: str) -> list[Document]:
     Notes:
         Serialize PDF access with a process-local lock. Attempt OCR on empty or
         image-bearing pages up to the configured limit. Filter native duplicates before
-        appending recognized text. Table and OCR coordinates use unrotated PDF points.
+        appending recognized text. All boxes use unrotated PDF points. Width and
+        height describe the display, while source dimensions describe the boxes.
     """
     settings = get_settings()
     service = OCRService(settings)
@@ -131,12 +163,10 @@ def load_pdf(file_path: str) -> list[Document]:
         for page_number, page in enumerate(pdf, start=1):
             logger.debug("Reading PDF page=%d pages=%d", page_number, len(pdf))
             text = page.get_text("text", sort=True)
-            blocks = [
-                {"text": block[4], "bounding_box": list(block[:4])}
-                for block in page.get_text("blocks")
-                if block[6] == 0
-            ]
-            needs_ocr = not text.strip() or bool(page.get_image_info())
+            blocks = _native_blocks(page)
+            images = [list(image["bbox"]) for image in page.get_image_info()]
+            source_rect = page.rect * page.derotation_matrix
+            needs_ocr = not text.strip() or bool(images)
             metadata = {
                 "source": file_path,
                 "format": "pdf",
@@ -144,6 +174,11 @@ def load_pdf(file_path: str) -> list[Document]:
                 "page_count": len(pdf),
                 "width": page.rect.width,
                 "height": page.rect.height,
+                "source_width": source_rect.width,
+                "source_height": source_rect.height,
+                "rotation": page.rotation,
+                "coordinate_space": "unrotated_pdf_points",
+                "image_boxes": images,
                 "text_blocks": blocks,
                 "extracted_tables": pdf_tables(page) if text.strip() else [],
                 "table_coordinate_space": "unrotated_pdf_points",
@@ -160,7 +195,6 @@ def load_pdf(file_path: str) -> list[Document]:
                     result.blocks = [block for block in result.blocks if not _covered_by_native(block, blocks)]
                     result.raw_text = reading_text(result.blocks)
                     metadata.update(result.metadata())
-                    metadata["coordinate_space"] = "unrotated_pdf_points"
                     if result.raw_text:
                         text = "\n".join(filter(None, (text.rstrip(), result.raw_text)))
 

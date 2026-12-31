@@ -3,7 +3,6 @@ from pathlib import Path
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 from .NLPSettings import NLPSettings
 
 
@@ -19,6 +18,7 @@ class Settings(BaseSettings, NLPSettings):
         FILE_MAX_SIZE: Upload size limit in MiB.
         FILE_DEFAULT_CHUNK_SIZE: Upload read buffer in bytes.
         PROCESSING_ASYNC: Whether to dispatch jobs through Celery.
+        DOCNEXUS_DATABASE_URL: SQLAlchemy PostgreSQL URL without the password.
         IMAGE_PREPROCESSING_ENABLED: Enable image transformations.
         IMAGE_MAX_PIXELS: Pixel budget for frames and selected transforms.
         IMAGE_BLUR_THRESHOLD: Minimum Laplacian variance for sharpness.
@@ -61,6 +61,7 @@ class Settings(BaseSettings, NLPSettings):
     FILE_DEFAULT_CHUNK_SIZE: int = Field(gt=0)
 
     PROCESSING_ASYNC: bool = False
+    DOCNEXUS_DATABASE_URL: str | None = None
 
     IMAGE_PREPROCESSING_ENABLED: bool = True
     IMAGE_MAX_PIXELS: int = Field(default=20_000_000, gt=0)

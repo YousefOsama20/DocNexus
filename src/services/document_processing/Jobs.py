@@ -3,18 +3,24 @@
 import hashlib
 import json
 import logging
-import sqlite3
 import time
-from contextlib import closing
 from pathlib import Path
 
 from fastapi.encoders import jsonable_encoder
 from filelock import FileLock, Timeout
 from langchain_core.documents import Document
+from sqlalchemy import update
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.orm import load_only
 
 from controllers.ProcessController import ProcessController
+from models.database.connection import local_sessions, postgres_sessions
+from models.database.models import JobRecord, LocalJob
+from models.enums.DocumentKind import DocumentKind
 from models.schemas.PreprocessedDocument import PreprocessedDocument
 from models.schemas.ProcessingJob import ProcessingJob, ProcessingResult
+from services.document_processing import Postgres
 from services.nlp_preprocessing.NLPPreprocessingPipeline import NLPPreprocessingPipeline
 
 logger = logging.getLogger(__name__)
@@ -25,7 +31,7 @@ class JobStore:
 
     Attributes:
         controller: Controller used to load and chunk uploaded documents.
-        project: Directory containing the job database and locks.
+        project: Directory for locks and the optional local database.
     """
     def __init__(self, project_id):
         """Initialize the project controller and job storage directory.
@@ -39,28 +45,28 @@ class JobStore:
         """
         self.controller = ProcessController(project_id)
         self.project = Path(self.controller.project_path)
+        self.url = self.controller.app_settings.DOCNEXUS_DATABASE_URL
 
-    def connect(self):
-        """Open the project job database and initialize its table if needed.
+        if self.url:
+            self.model = JobRecord
+            self.sessions = postgres_sessions(self.url)
+        else:
+            self.model = LocalJob
+            self.sessions = local_sessions(self.project / ".jobs.sqlite3", LocalJob)
 
-        Returns:
-            Open SQLite connection with named rows. The caller must close it.
+    def _key(self, job_id):
+        """Return the primary key in the active storage backend."""
+        return (self.controller.project_id, job_id) if self.url else job_id
 
-        Raises:
-            sqlite3.Error: If database initialization fails.
-        """
-        db = sqlite3.connect(self.project / ".jobs.sqlite3", timeout=30)
-        db.row_factory = sqlite3.Row
-        db.execute("""CREATE TABLE IF NOT EXISTS jobs (
-            job_id TEXT PRIMARY KEY, file_id TEXT NOT NULL, options TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'queued', checkpoint TEXT NOT NULL DEFAULT 'pending',
-            attempts INTEGER NOT NULL DEFAULT 0, error TEXT, parsed TEXT,
-            preprocessed TEXT, result TEXT, updated REAL NOT NULL
-        )""")
-        return db
+    def _update(self, job_id):
+        """Scope a job update to its storage project."""
+        statement = update(self.model).where(self.model.job_id == job_id)
+        if self.url:
+            statement = statement.where(JobRecord.project_id == self.controller.project_id)
+        return statement
 
     def source_digest(self, file_id):
-        """Hash the stored source in one-MiB chunks.
+        """Read the stored digest or hash a local source in one-MiB chunks.
 
         Args:
             file_id: Stored file identifier.
@@ -72,6 +78,11 @@ class JobStore:
             FileNotFoundError: If the loader or file is missing.
             OSError: If the source cannot be read.
         """
+        if self.url:
+            row = Postgres.metadata(self.url, self.controller.project_id, file_id)
+            if row is None:
+                raise FileNotFoundError(file_id)
+            return row["sha256"]
         loader = self.controller.get_file_loader(file_id)
         if loader is None or not Path(loader.file_path).is_file():
             raise FileNotFoundError(file_id)
@@ -89,10 +100,14 @@ class JobStore:
             Hexadecimal SHA-256 digest of sorted JSON settings.
 
         Notes:
-            Exclude application name, version and asynchronous dispatch mode.
+            Exclude application metadata, dispatch mode and database settings.
         """
         settings = self.controller.app_settings.model_dump(
-            mode="json", exclude={"PROCESSING_ASYNC", "APP_NAME", "APP_VERSION"},
+            mode="json",
+            exclude={
+                "PROCESSING_ASYNC", "APP_NAME", "APP_VERSION",
+                "DOCNEXUS_DATABASE_URL",
+            },
         )
         return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
 
@@ -108,19 +123,33 @@ class JobStore:
         Raises:
             FileNotFoundError: If the source loader or file is missing.
             OSError: If the source cannot be read.
-            sqlite3.Error: If the insert fails.
+            SQLAlchemyError: If the insert fails.
 
         Notes:
             Hash request options except do_reset together with source and settings
             digests. An existing job keeps its status and checkpoints.
         """
-        options = request.model_dump(exclude={"do_reset"})
+        options = request.model_dump(mode="json", exclude={"do_reset"})
         options["source_digest"] = self.source_digest(request.file_id)
         options["settings_digest"] = self.settings_digest()
-        job_id = hashlib.sha256(json.dumps(options, sort_keys=True).encode()).hexdigest()
-        with closing(self.connect()) as db, db:
-            db.execute("INSERT OR IGNORE INTO jobs (job_id, file_id, options, updated) VALUES (?, ?, ?, ?)",
-                       (job_id, request.file_id, json.dumps(options), time.time()))
+        # Keep the same ID for general documents created before the type field existed.
+        identity = options.copy()
+        if request.document_type == DocumentKind.DOCUMENT:
+            identity.pop("document_type")
+        job_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        values = {
+            "job_id": job_id, "file_id": request.file_id,
+            "options": json.dumps(options), "updated": time.time(),
+        }
+        if self.url:
+            values.update(project_id=self.controller.project_id, document_type=request.document_type.value)
+            statement = postgres_insert(JobRecord).on_conflict_do_nothing(
+                index_elements=[JobRecord.project_id, JobRecord.job_id],
+            )
+        else:
+            statement = sqlite_insert(LocalJob).on_conflict_do_nothing(index_elements=[LocalJob.job_id])
+        with self.sessions.begin() as db:
+            db.execute(statement.values(**values))
         return job_id
 
     def get(self, job_id):
@@ -134,17 +163,23 @@ class JobStore:
 
         Raises:
             FileNotFoundError: If the job is absent.
-            sqlite3.Error: If the query fails.
+            SQLAlchemyError: If the query fails.
             ValidationError: If stored state or result data is invalid.
         """
-        with closing(self.connect()) as db:
-            row = db.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
-        if row is None:
-            raise FileNotFoundError(job_id)
-        return ProcessingJob(
-            **{name: row[name] for name in ("job_id", "file_id", "status", "checkpoint", "attempts", "error")},
-            result=ProcessingResult.model_validate_json(row["result"]) if row["result"] else None,
-        )
+        model = self.model
+        with self.sessions() as db:
+            row = db.get(model, self._key(job_id), options=[load_only(
+                model.job_id, model.file_id, model.options, model.status,
+                model.checkpoint, model.attempts, model.error, model.result,
+            )])
+            if row is None:
+                raise FileNotFoundError(job_id)
+            return ProcessingJob(
+                job_id=row.job_id, file_id=row.file_id, status=row.status,
+                checkpoint=row.checkpoint, attempts=row.attempts, error=row.error,
+                document_type=json.loads(row.options).get("document_type", DocumentKind.DOCUMENT),
+                result=ProcessingResult.model_validate_json(row.result) if row.result else None,
+            )
 
     def retry(self, job_id):
         """Requeue a failed job and clear its error while retaining checkpoints.
@@ -157,11 +192,12 @@ class JobStore:
 
         Raises:
             FileNotFoundError: If the job is absent.
-            sqlite3.Error: If the update or lookup fails.
+            SQLAlchemyError: If the update or lookup fails.
         """
-        with closing(self.connect()) as db, db:
-            db.execute("UPDATE jobs SET status='queued', error=NULL, updated=? WHERE job_id=? AND status='failed'",
-                       (time.time(), job_id))
+        with self.sessions.begin() as db:
+            db.execute(self._update(job_id).where(self.model.status == "failed").values(
+                status="queued", error=None, updated=time.time(),
+            ))
         return self.get(job_id)
 
     def run(self, job_id):
@@ -173,7 +209,7 @@ class JobStore:
 
         Raises:
             FileNotFoundError: If the job is absent.
-            sqlite3.Error: If the job lookup or state update fails.
+            SQLAlchemyError: If the job lookup or state update fails.
 
         Notes:
             Return immediately if another worker holds the lock. Processing failures are
@@ -193,48 +229,54 @@ class JobStore:
             job_id: Persistent job identifier.
 
         Raises:
-            sqlite3.Error: If the claim or failure update cannot be persisted.
+            SQLAlchemyError: If the claim or failure update cannot be persisted.
 
         Notes:
             Increment attempts on claim. Check source and settings digests before
             reusing parsed and preprocessed checkpoints. Persist the final document and
             chunks or record processing_failed at the last successful checkpoint.
         """
-        with closing(self.connect()) as db, db:
-            claim = db.execute("UPDATE jobs SET status='running', attempts=attempts+1, updated=? "
-                               "WHERE job_id=? AND status IN ('queued','running')", (time.time(), job_id))
+        with self.sessions.begin() as db:
+            claim = db.execute(
+                self._update(job_id)
+                .where(self.model.status.in_(("queued", "running")))
+                .values(status="running", attempts=self.model.attempts + 1, updated=time.time())
+            )
             if not claim.rowcount:
                 return
-            row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            row = db.get(self.model, self._key(job_id))
         try:
-            options = json.loads(row["options"])
-            file_id = row["file_id"]
+            options = json.loads(row.options)
+            file_id = row.file_id
+            document_type = DocumentKind(options.get("document_type", "document"))
             if (options["source_digest"] != self.source_digest(file_id)
                     or options["settings_digest"] != self.settings_digest()):
                 raise ValueError("Document or processing settings changed")
-            if row["parsed"]:
-                documents = [Document.model_validate(item) for item in json.loads(row["parsed"])]
+            if row.parsed:
+                documents = [Document.model_validate(item) for item in json.loads(row.parsed)]
             else:
                 documents = self.controller.get_file_content(file_id)
                 if not documents:
                     raise ValueError("No documents")
                 self.save(job_id, "parsed", json.dumps(jsonable_encoder(documents)))
-            if row["preprocessed"]:
-                preprocessed = PreprocessedDocument.model_validate_json(row["preprocessed"])
+            if row.preprocessed:
+                preprocessed = PreprocessedDocument.model_validate_json(row.preprocessed)
             else:
                 preprocessed = NLPPreprocessingPipeline(self.controller.app_settings).process(documents, file_id)
+                preprocessed.document_type = document_type
                 self.save(job_id, "preprocessed", preprocessed.model_dump_json())
             chunks = self.controller.process_file_content(
                 documents, file_id, options["chunk_size"], options["overlap_size"],
-                preprocessed=preprocessed,
+                preprocessed=preprocessed, document_type=document_type,
             )
             result = ProcessingResult(document=preprocessed, chunks=jsonable_encoder(chunks))
             self.save(job_id, "completed", result.model_dump_json())
         except Exception as error:
             logger.error("Job failed job_id=%s error_type=%s", job_id, type(error).__name__)
-            with closing(self.connect()) as db, db:
-                db.execute("UPDATE jobs SET status='failed', error='processing_failed', updated=? WHERE job_id=?",
-                           (time.time(), job_id))
+            with self.sessions.begin() as db:
+                db.execute(self._update(job_id).values(
+                    status="failed", error="processing_failed", updated=time.time(),
+                ))
 
     def save(self, job_id, stage, data):
         """Commit a serialized stage and advance the checkpoint.
@@ -245,18 +287,17 @@ class JobStore:
             data: JSON payload for the stage.
 
         Raises:
-            sqlite3.Error: If the update fails.
+            SQLAlchemyError: If the update fails.
 
         Notes:
             Completion also sets the job status. Unknown stage names trigger no update.
         """
-        with closing(self.connect()) as db, db:
-            if stage == "completed":
-                db.execute("UPDATE jobs SET status='completed', checkpoint=?, result=?, updated=? WHERE job_id=?",
-                           (stage, data, time.time(), job_id))
-            elif stage == "parsed":
-                db.execute("UPDATE jobs SET checkpoint=?, parsed=?, updated=? WHERE job_id=?",
-                           (stage, data, time.time(), job_id))
-            elif stage == "preprocessed":
-                db.execute("UPDATE jobs SET checkpoint=?, preprocessed=?, updated=? WHERE job_id=?",
-                           (stage, data, time.time(), job_id))
+        if stage not in {"parsed", "preprocessed", "completed"}:
+            return
+        values = {"checkpoint": stage, "updated": time.time()}
+        if stage == "completed":
+            values.update(status="completed", result=data)
+        else:
+            values[stage] = data
+        with self.sessions.begin() as db:
+            db.execute(self._update(job_id).values(**values))

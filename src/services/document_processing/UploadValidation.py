@@ -7,12 +7,12 @@ from zipfile import ZipFile
 
 import olefile
 import pymupdf
-from PIL import Image
+from PIL import Image, ImageSequence
+
 from models import ResponseSignal
 
 from .ParserFactory import get_parser
 from .parsers.PDFParser import _pdf_lock
-
 
 MIME_TYPES = {
     ".pdf": {"application/pdf"},
@@ -87,9 +87,8 @@ def validate_payload(path: Path, content_type: str) -> None:
                     raise InvalidUpload(ResponseSignal.FILE_TYPE_MISMATCH.value)
                 image.verify()
             with Image.open(path) as image:
-                for index in range(image.n_frames):
-                    image.seek(index)
-                    image.load()
+                for frame in ImageSequence.Iterator(image):
+                    frame.load()
             return
         if extension in OFFICE_PARTS:
             if olefile.isOleFile(str(path)):

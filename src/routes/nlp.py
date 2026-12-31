@@ -3,11 +3,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from fastapi import APIRouter, HTTPException
+from sqlalchemy.exc import SQLAlchemyError
 
 from controllers import NLPController
 from helpers.NLPSettings import PublicNLPSettings
 from models import ResponseSignal
 from models.schemas.PreprocessedDocument import PreprocessedDocument
+
 from .schemes.nlp import NLPFileRequest, NLPTextRequest, StorageName
 
 logger = logging.getLogger(f"docnexus.{__name__}")
@@ -22,13 +24,15 @@ def processing_errors() -> Iterator[None]:
         Control to the protected operation.
 
     Raises:
-        HTTPException: For missing files (404) or other processing failures (500).
+        HTTPException: For missing files or processing failures.
 
     Notes:
         Log only the exception type for internal failures.
     """
     try:
         yield
+    except (HTTPException, SQLAlchemyError):
+        raise
     except FileNotFoundError:
         raise HTTPException(404, "Upload not found") from None
     except Exception as error:
@@ -42,7 +46,7 @@ def preprocess_file(project_id: StorageName, request: NLPFileRequest) -> Preproc
 
     Args:
         project_id: Validated project name.
-        request: Stored file identifier.
+        request: Stored file identifier and chosen document type.
 
     Returns:
         Document with page annotations and source mappings.
@@ -51,7 +55,9 @@ def preprocess_file(project_id: StorageName, request: NLPFileRequest) -> Preproc
         HTTPException: If the upload is missing (404) or processing fails (500).
     """
     with processing_errors():
-        return NLPController().preprocess_file(project_id, request.file_id)
+        document = NLPController().preprocess_file(project_id, request.file_id)
+        document.document_type = request.document_type
+        return document
 
 
 @nlp_router.post("/preprocess-text")

@@ -18,7 +18,6 @@ from controllers.ProjectController import ProjectController
 from helpers.config import Settings
 from main import app
 
-
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 SUPPORTED_MIME_TYPES = (
     "application/json",
@@ -50,6 +49,7 @@ def api_client(monkeypatch, tmp_path):
         A TestClient while the FastAPI lifespan is active.
     """
     monkeypatch.setitem(Settings.model_config, "env_file", None)
+    monkeypatch.delenv("DOCNEXUS_DATABASE_URL", raising=False)
     monkeypatch.setenv("APP_NAME", "DocNexus")
     monkeypatch.setenv("APP_VERSION", "1.0")
     monkeypatch.setenv("FILE_ALLOWED_TYPES", json.dumps(SUPPORTED_MIME_TYPES))

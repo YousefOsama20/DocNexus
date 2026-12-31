@@ -1,0 +1,29 @@
+name: docnexus
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.6-pg18-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: docnexus
+      POSTGRES_USER: docnexus_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
+    ports:
+      - "127.0.0.1:5401:5432"
+    secrets:
+      - admin_password
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U docnexus_admin -d docnexus"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  pgdata:
+
+secrets:
+  admin_password:
+    file: ./.secrets/admin_password

@@ -145,13 +145,24 @@ def test_oversized_attachment_is_rejected_and_empty_email_is_retained(api_client
     parent, = response.json()
     assert parent["metadata"]["attachments"][0]["status"] == "file_size_exceeded"
 
-def test_process_uploaded_image_returns_ocr_evidence(api_client, monkeypatch):
+@pytest.mark.parametrize(
+    "filename,fmt,mime",
+    [
+        ("invoice.PNG", "PNG", "image/png"),
+        ("invoice.jpg", "JPEG", "image/jpeg"),
+        ("invoice.jpeg", "JPEG", "image/jpeg"),
+    ],
+)
+def test_process_uploaded_image_returns_ocr_evidence(api_client, monkeypatch, filename, fmt, mime):
     """Verify that an image upload returns OCR text and its bounding box.
 
     Args:
         api_client: Configured FastAPI test client.
         monkeypatch: Fixture used to enable image uploads and replace provider
             inference.
+        filename: Uploaded image name.
+        fmt: Pillow image encoder.
+        mime: Declared image type.
     """
     from io import BytesIO
 
@@ -160,7 +171,7 @@ def test_process_uploaded_image_returns_ocr_evidence(api_client, monkeypatch):
     from models.schemas.OCRBlock import OCRBlock
     from services.ocr.providers.TesseractProvider import TesseractProvider
 
-    monkeypatch.setenv("FILE_ALLOWED_TYPES", '["image/png"]')
+    monkeypatch.setenv("FILE_ALLOWED_TYPES", f'["{mime}"]')
     monkeypatch.setenv("OCR_ENABLED", "True")
     monkeypatch.setenv("OCR_PROVIDER", "tesseract")
     monkeypatch.setenv("IMAGE_PREPROCESSING_ENABLED", "False")
@@ -181,8 +192,8 @@ def test_process_uploaded_image_returns_ocr_evidence(api_client, monkeypatch):
 
     monkeypatch.setattr(TesseractProvider, "recognize", recognize)
     payload = BytesIO()
-    Image.new("RGB", (120, 80), "white").save(payload, format="PNG")
-    record, = upload_and_process(api_client, "invoice.PNG", payload.getvalue(), "image/png")
+    Image.new("RGB", (120, 80), "white").save(payload, format=fmt)
+    record, = upload_and_process(api_client, filename, payload.getvalue(), mime)
     assert record["page_content"] == "Invoice 123"
     assert record["metadata"]["ocr_provider"] == "tesseract"
     assert record["metadata"]["ocr_blocks"][0]["bounding_box"] == [10, 20, 60, 40]

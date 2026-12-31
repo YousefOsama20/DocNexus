@@ -21,7 +21,7 @@ def process_job(project_id, job_id):
     Raises:
         FileNotFoundError: If the job is absent.
         ValueError: If the project identifier is invalid.
-        sqlite3.Error: If job storage fails.
+        SQLAlchemyError: If job storage fails.
 
     Notes:
         The job database holds the result and failure state.

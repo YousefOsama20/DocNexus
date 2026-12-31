@@ -2,10 +2,11 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from routes import base, data, nlp
-from routes.classification import classification_router
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
+from routes import base, data, nlp
 
 logger = logging.getLogger("docnexus")
 
@@ -42,10 +43,18 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_error(request: Request, error: SQLAlchemyError):
+    """Report a storage failure without disclosing database connection details."""
+    logger.error("Database failure method=%s error_type=%s", request.method, type(error).__name__)
+    return JSONResponse(status_code=503, content={"detail": "Document storage unavailable"})
+
+
 app.include_router(base.base_router)
 app.include_router(data.data_router)
 app.include_router(nlp.nlp_router)
-app.include_router(classification_router)
 
 
 if __name__ == "__main__":

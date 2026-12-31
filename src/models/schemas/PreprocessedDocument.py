@@ -2,6 +2,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from models.enums.DocumentKind import DocumentKind
+
 
 class Language(BaseModel):
     """Record language and script detection results.
@@ -157,6 +159,7 @@ class PreprocessedDocument(BaseModel):
 
     Attributes:
         document_id: Document identifier.
+        document_type: Caller-selected type, defaulting to a general document.
         language: Document-level language detection.
         pages: Annotated records in loader order.
     """
@@ -164,3 +167,4 @@ class PreprocessedDocument(BaseModel):
     document_id: str
     language: Language
     pages: list[Page]
+    document_type: DocumentKind = DocumentKind.DOCUMENT
